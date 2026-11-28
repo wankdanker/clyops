@@ -194,6 +194,12 @@ command line and positionals, the config file's directory for config values,
 `root` for environment and defaults. `pathSearch` adds fallback directories for
 bare relative names.
 
+On Windows, `\` is a separator too. Drive roots (`C:\`, `C:/`), UNC shares
+(`\\server\share\`) and a leading separator are absolute, `C:x` is relative,
+and resolved paths keep the drive or share and use `\`. Elsewhere only `/`
+counts. Bash always runs on a POSIX layer (MSYS2 or Cygwin on Windows), so it
+uses the POSIX rules everywhere.
+
 ## Schema (`--help-json-schema`, §8)
 
 Top level: `clyops` (1), `script`, `description`, `epilog`, `arguments[]`,

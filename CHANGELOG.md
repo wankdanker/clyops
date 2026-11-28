@@ -10,7 +10,8 @@ section here.
 - Windows: absolute paths (`C:\...`, `C:/...`, `\\server\share\...`) for `path`, `file:*` and
   `dir:*` values were joined onto the base directory, and relative values were joined with `/`.
   Paths now follow Windows rules there (spec section 6): `\` separates components, drive and UNC
-  roots are absolute, and resolved paths use `\`. Other platforms are unchanged.
+  roots are absolute, and resolved paths use `\`. Other platforms are unchanged, and so is
+  Bash, which only runs on a POSIX layer (MSYS2 or Cygwin on Windows).
 
 ## [0.13.1] - 2026-11-11
 

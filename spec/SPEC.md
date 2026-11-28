@@ -415,6 +415,9 @@ single separator (`\x`, `/x`, rooted on the current drive). A drive letter with
 no separator after it (`C:x`) is relative, like `x:y`. Resolved paths keep the
 value's drive or share and use `\` between components (`C:\Users\me\x.conf`).
 Elsewhere `\` is an ordinary character and only `/` makes a path absolute.
+A runtime on a POSIX layer over Windows (MSYS2, Cygwin) counts as elsewhere:
+its working directory is `/c/...`. Bash only runs on such a layer, so the Bash
+library always uses the POSIX rules.
 
 ## 7. Help text
 
