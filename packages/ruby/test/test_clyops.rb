@@ -288,4 +288,50 @@ class ClyopsTest < Minitest::Test
     err = assert_raises(ArgumentError) { cli.complete_values("url", "", 5, 0, []) }
     assert_equal "No completer for 'url'", err.message
   end
+
+  # Path rules in both styles (spec section 6), on every platform.
+  def test_posix_paths
+    assert_equal "/etc/x.conf", Clyops.resolve_path_in("/etc/x.conf", "/b", [], false)
+    assert_equal "/b/c", Clyops.resolve_path_in("a/../c", "/b", [], false)
+    assert_equal "/b/..\\x", Clyops.resolve_path_in("..\\x", "/b", [], false)
+    assert_equal "/b/C:\\x", Clyops.resolve_path_in("C:\\x", "/b", [], false)
+    assert_equal "/b/x:y", Clyops.resolve_path_in("x:y", "/b", [], false)
+    assert_equal "/a", Clyops.dirname_in("/a/b.conf", false)
+    assert_equal "/", Clyops.dirname_in("/b.conf", false)
+    assert_equal ".", Clyops.dirname_in("b.conf", false)
+  end
+
+  def test_windows_absolute_values_pass_through
+    ["C:\\x\\y.conf", "c:/x/y.conf", "\\\\server\\share\\y.conf", "\\x", "/x"].each do |v|
+      assert_equal v, Clyops.resolve_path_in(v, "C:\\b", [], true)
+    end
+    assert_equal "https://example.com/x", Clyops.resolve_path_in("https://example.com/x", "C:\\b", [], true)
+  end
+
+  def test_windows_relative_values_join_the_base
+    assert_equal "C:\\Users\\me\\x.conf", Clyops.resolve_path_in("x.conf", "C:\\Users\\me", [], true)
+    assert_equal "C:\\Users\\x.conf", Clyops.resolve_path_in("..\\x.conf", "C:\\Users\\me", [], true)
+    assert_equal "C:\\Users\\me\\b\\c", Clyops.resolve_path_in("./a/../b/c", "C:/Users/me", [], true)
+    assert_equal "C:\\x", Clyops.resolve_path_in("..\\..\\..\\x", "C:\\a", [], true)
+    assert_equal "C:\\b\\x:y", Clyops.resolve_path_in("x:y", "C:\\b", [], true)
+    assert_equal "\\\\srv\\share\\d\\x", Clyops.resolve_path_in("x", "\\\\srv\\share\\d", [], true)
+    assert_equal "\\\\srv\\share\\x", Clyops.resolve_path_in("..\\..\\x", "\\\\srv\\share\\d", [], true)
+  end
+
+  def test_windows_dirname_and_join
+    assert_equal "C:\\a", Clyops.dirname_in("C:\\a\\b.conf", true)
+    assert_equal "C:\\", Clyops.dirname_in("C:\\b.conf", true)
+    assert_equal "C:\\a", Clyops.dirname_in("C:/a/b.conf", true)
+    assert_equal "\\\\srv\\share\\", Clyops.dirname_in("\\\\srv\\share\\b.conf", true)
+    assert_equal ".", Clyops.dirname_in("b.conf", true)
+    assert_equal "D:\\x", Clyops.join_norm_in("C:\\a", "D:\\x", true)
+  end
+
+  def test_public_resolve_path_follows_this_platform
+    if Clyops::WINDOWS
+      assert_equal "C:\\Users\\me\\x.conf", Clyops.resolve_path("x.conf", "C:\\Users\\me")
+    else
+      assert_equal "/b/C:\\x", Clyops.resolve_path("C:\\x", "/b")
+    end
+  end
 end

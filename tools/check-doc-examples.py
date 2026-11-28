@@ -101,8 +101,16 @@ def main():
             assert files.extractfile("sig/clyops.rbs").read() == (ROOT / "packages/ruby/sig/clyops.rbs").read_bytes()
         print("Ruby gem includes validated RBS signatures.")
         exercise(["bash", str(EXAMPLES / "quickstart.sh")], env)
-        run(["cargo", "build", "--locked", "--manifest-path", ROOT / "packages/rust/Cargo.toml"])
-        run(["rustc", "--edition=2021", EXAMPLES / "quickstart.rs", "--extern", "clyops=" + str(ROOT / "packages/rust/target/debug/libclyops.rlib"), "-L", "dependency=" + str(ROOT / "packages/rust/target/debug/deps"), "-o", scratch / "rust-demo"])
+        # Cargo reports where it put each rlib; the layout under target/ differs between versions.
+        built = run(["cargo", "build", "--locked", "--message-format=json", "--manifest-path", ROOT / "packages/rust/Cargo.toml"])
+        rlibs = {}
+        for line in built.splitlines():
+            msg = json.loads(line) if line.startswith("{") else {}
+            if msg.get("reason") == "compiler-artifact":
+                rlibs.update((msg["target"]["name"], Path(f)) for f in msg["filenames"] if f.endswith(".rlib"))
+        clyops_rlib = rlibs["clyops"]
+        deps = [arg for d in sorted({str(f.parent) for f in rlibs.values()}) for arg in ("-L", "dependency=" + d)]
+        run(["rustc", "--edition=2021", EXAMPLES / "quickstart.rs", "--extern", "clyops=" + str(clyops_rlib), *deps, "-o", scratch / "rust-demo"])
         exercise([str(scratch / "rust-demo")], env)
         run(["go", "build", "-o", scratch / "go-demo", EXAMPLES / "quickstart.go"], cwd=ROOT / "packages/go")
         exercise([str(scratch / "go-demo")], env)

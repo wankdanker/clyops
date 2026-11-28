@@ -131,6 +131,14 @@ the CLI root. Paths are normalized after precedence. `-` denotes stdin where the
 application supports it. Path validation does not itself open/read files for the
 application. See [spec section 6](../spec/SPEC.md#6-paths).
 
+On Windows, `\` separates path components as well as `/`. Drive roots (`C:\x`,
+`C:/x`), UNC shares (`\\server\share\x`) and a leading separator (`\x`) are
+absolute, while `C:x` is relative. Resolved paths keep the drive or share and
+use `\` (`C:\Users\me\x.conf`). Other platforms treat `\` as an ordinary
+character. Bash always runs on a POSIX layer (on Windows that means MSYS2 or
+Cygwin, where the working directory is `/c/...`), so the Bash library follows
+the POSIX rules everywhere.
+
 ## Nested commands and constraints
 
 ```javascript

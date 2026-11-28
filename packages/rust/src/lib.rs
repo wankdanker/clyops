@@ -786,7 +786,50 @@ pub fn validate(value: &str, rule: &str, name: &str) -> Result<Value, String> {
     Ok(Value::Str(value.into()))
 }
 
-fn dirname(path: &str) -> String {
+// Windows path rules (spec section 6) apply when compiled for Windows. The helpers take the
+// style as a parameter so both are tested on every platform.
+const WINDOWS: bool = cfg!(windows);
+
+fn is_sep(c: char, win: bool) -> bool {
+    c == '/' || (win && c == '\\')
+}
+
+/// Split `path` into its absolute prefix and the rest. POSIX: `/`. Windows: a drive root
+/// (`C:\`, `C:/`), a UNC share (`\\server\share\`), or a single leading separator. The prefix
+/// is returned in its normalized form (`/` on POSIX, `\` separators on Windows).
+fn split_root(path: &str, win: bool) -> Option<(String, &str)> {
+    if !win {
+        return path.strip_prefix('/').map(|rest| ("/".to_string(), rest));
+    }
+    let b = path.as_bytes();
+    if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && is_sep(b[2] as char, true) {
+        return Some((format!("{}:\\", &path[..1]), &path[3..]));
+    }
+    let mut chars = path.chars();
+    if chars.next().is_some_and(|c| is_sep(c, true)) && chars.next().is_some_and(|c| is_sep(c, true)) {
+        let mut parts = path[2..].splitn(3, |c| is_sep(c, true));
+        if let (Some(server), Some(share)) = (parts.next(), parts.next()) {
+            if !server.is_empty() && !share.is_empty() {
+                return Some((format!("\\\\{server}\\{share}\\"), parts.next().unwrap_or("")));
+            }
+        }
+    }
+    path.strip_prefix(|c| is_sep(c, true)).map(|rest| ("\\".to_string(), rest))
+}
+
+fn is_absolute(path: &str, win: bool) -> bool {
+    split_root(path, win).is_some()
+}
+
+fn dirname_in(path: &str, win: bool) -> String {
+    if win {
+        let (prefix, rest) = split_root(path, true).unwrap_or_default();
+        return match rest.rfind(|c| is_sep(c, true)) {
+            Some(i) => format!("{prefix}{}", &rest[..i]),
+            None if !prefix.is_empty() => prefix,
+            None => ".".into(),
+        };
+    }
     match path.rfind('/') {
         Some(0) => "/".into(),
         Some(i) => path[..i].into(),
@@ -794,11 +837,20 @@ fn dirname(path: &str) -> String {
     }
 }
 
+fn dirname(path: &str) -> String {
+    dirname_in(path, WINDOWS)
+}
+
 /// Lexically join and normalize (no symlink resolution).
-fn join_norm(base: &str, value: &str) -> String {
-    let joined = if value.starts_with('/') { value.to_string() } else { format!("{base}/{value}") };
+fn join_norm_in(base: &str, value: &str, win: bool) -> String {
+    let joined = if is_absolute(value, win) { value.to_string() } else { format!("{base}/{value}") };
+    let (prefix, rest) = match split_root(&joined, win) {
+        Some((prefix, rest)) => (prefix, rest),
+        None if win => (String::new(), joined.as_str()),
+        None => ("/".to_string(), joined.as_str()),
+    };
     let mut parts: Vec<&str> = Vec::new();
-    for part in joined.split('/') {
+    for part in rest.split(|c| is_sep(c, win)) {
         match part {
             "" | "." => {}
             ".." => {
@@ -807,22 +859,31 @@ fn join_norm(base: &str, value: &str) -> String {
             p => parts.push(p),
         }
     }
-    format!("/{}", parts.join("/"))
+    format!("{prefix}{}", parts.join(if win { "\\" } else { "/" }))
+}
+
+fn join_norm(base: &str, value: &str) -> String {
+    join_norm_in(base, value, WINDOWS)
 }
 
 /// Resolve a path value against `base` (spec section 6).
 pub fn resolve_path(value: &str, base: &str, search_dirs: &[String]) -> String {
-    if value.is_empty() || ["-", "disabled", "optional"].contains(&value) || value.starts_with('/') {
+    resolve_path_in(value, base, search_dirs, WINDOWS)
+}
+
+fn resolve_path_in(value: &str, base: &str, search_dirs: &[String], win: bool) -> String {
+    if value.is_empty() || ["-", "disabled", "optional"].contains(&value) || is_absolute(value, win) {
         return value.to_string();
     }
     if re("^[A-Za-z][A-Za-z0-9+.-]+:").is_match(value) {
         return value.to_string();
     }
-    let from_base = join_norm(base, value);
-    let bare = !(value == "." || value == ".." || value.starts_with("./") || value.starts_with("../"));
+    let from_base = join_norm_in(base, value, win);
+    let v = if win { value.replace('\\', "/") } else { value.to_string() };
+    let bare = !(v == "." || v == ".." || v.starts_with("./") || v.starts_with("../"));
     if bare && !search_dirs.is_empty() && !Path::new(&from_base).exists() {
         for dir in search_dirs {
-            let candidate = join_norm(dir, value);
+            let candidate = join_norm_in(dir, value, win);
             if Path::new(&candidate).exists() {
                 return candidate;
             }
@@ -2558,4 +2619,59 @@ fn parse_fd_mapping(raw: &str, warn_bad: bool) -> HashMap<String, i32> {
         }
     }
     map
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::{dirname_in, join_norm_in, resolve_path, resolve_path_in};
+
+    #[test]
+    fn posix_paths() {
+        assert_eq!(resolve_path_in("/etc/x.conf", "/b", &[], false), "/etc/x.conf");
+        assert_eq!(resolve_path_in("a/../c", "/b", &[], false), "/b/c");
+        assert_eq!(resolve_path_in("..\\x", "/b", &[], false), "/b/..\\x");
+        assert_eq!(resolve_path_in("C:\\x", "/b", &[], false), "/b/C:\\x");
+        assert_eq!(resolve_path_in("x:y", "/b", &[], false), "/b/x:y");
+        assert_eq!(dirname_in("/a/b.conf", false), "/a");
+        assert_eq!(dirname_in("/b.conf", false), "/");
+        assert_eq!(dirname_in("b.conf", false), ".");
+    }
+
+    #[test]
+    fn windows_absolute_values_pass_through() {
+        for v in ["C:\\x\\y.conf", "c:/x/y.conf", "\\\\server\\share\\y.conf", "\\x", "/x"] {
+            assert_eq!(resolve_path_in(v, "C:\\b", &[], true), v);
+        }
+        assert_eq!(resolve_path_in("https://example.com/x", "C:\\b", &[], true), "https://example.com/x");
+    }
+
+    #[test]
+    fn windows_relative_values_join_the_base() {
+        assert_eq!(resolve_path_in("x.conf", "C:\\Users\\me", &[], true), "C:\\Users\\me\\x.conf");
+        assert_eq!(resolve_path_in("..\\x.conf", "C:\\Users\\me", &[], true), "C:\\Users\\x.conf");
+        assert_eq!(resolve_path_in("./a/../b/c", "C:/Users/me", &[], true), "C:\\Users\\me\\b\\c");
+        assert_eq!(resolve_path_in("..\\..\\..\\x", "C:\\a", &[], true), "C:\\x");
+        assert_eq!(resolve_path_in("x:y", "C:\\b", &[], true), "C:\\b\\x:y");
+        assert_eq!(resolve_path_in("x", "\\\\srv\\share\\d", &[], true), "\\\\srv\\share\\d\\x");
+        assert_eq!(resolve_path_in("..\\..\\x", "\\\\srv\\share\\d", &[], true), "\\\\srv\\share\\x");
+    }
+
+    #[test]
+    fn windows_dirname_and_join() {
+        assert_eq!(dirname_in("C:\\a\\b.conf", true), "C:\\a");
+        assert_eq!(dirname_in("C:\\b.conf", true), "C:\\");
+        assert_eq!(dirname_in("C:/a/b.conf", true), "C:\\a");
+        assert_eq!(dirname_in("\\\\srv\\share\\b.conf", true), "\\\\srv\\share\\");
+        assert_eq!(dirname_in("b.conf", true), ".");
+        assert_eq!(join_norm_in("C:\\a", "D:\\x", true), "D:\\x");
+    }
+
+    #[test]
+    fn public_resolve_path_follows_this_platform() {
+        if cfg!(windows) {
+            assert_eq!(resolve_path("x.conf", "C:\\Users\\me", &[]), "C:\\Users\\me\\x.conf");
+        } else {
+            assert_eq!(resolve_path("C:\\x", "/b", &[]), "/b/C:\\x");
+        }
+    }
 }

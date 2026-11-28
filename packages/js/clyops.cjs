@@ -47,8 +47,8 @@ __export(index_exports, {
   wrapText: () => wrapText
 });
 module.exports = __toCommonJS(index_exports);
-var fs = __toESM(require("node:fs"));
-var path = __toESM(require("node:path"));
+var fs2 = __toESM(require("node:fs"));
+var path2 = __toESM(require("node:path"));
 var import_node_util = require("node:util");
 
 // packages/js/src/completions.ts
@@ -189,6 +189,65 @@ complete -c __CLYOPS_PROG__ -f -a '(__clyops___CLYOPS_FUNC___complete)'
 `
 };
 
+// packages/js/src/paths.ts
+var fs = __toESM(require("node:fs"));
+var path = __toESM(require("node:path"));
+var WINDOWS = process.platform === "win32";
+var SCHEME = /^[A-Za-z][A-Za-z0-9+.-]+:/;
+function isSep(c, win) {
+  return c === "/" || win && c === "\\";
+}
+function splitRoot(p, win) {
+  if (!win) return p.startsWith("/") ? ["/", p.slice(1)] : void 0;
+  if (/^[A-Za-z]:[\\/]/.test(p)) return [`${p[0]}:\\`, p.slice(3)];
+  if (isSep(p[0], true) && isSep(p[1], true)) {
+    const unc = /^([^\\/]+)[\\/]([^\\/]+)(?:[\\/]([\s\S]*))?$/.exec(p.slice(2));
+    if (unc) return [`\\\\${unc[1]}\\${unc[2]}\\`, unc[3] ?? ""];
+  }
+  return isSep(p[0], true) ? ["\\", p.slice(1)] : void 0;
+}
+function isAbsoluteIn(p, win) {
+  return splitRoot(p, win) !== void 0;
+}
+function dirnameIn(p, win) {
+  if (!win) return path.posix.dirname(p);
+  const [prefix, rest] = splitRoot(p, true) ?? ["", p];
+  const i = Math.max(rest.lastIndexOf("/"), rest.lastIndexOf("\\"));
+  if (i >= 0) return prefix + rest.slice(0, i);
+  return prefix || ".";
+}
+function joinNormIn(base, value, win) {
+  if (!win) return path.posix.resolve(base, value);
+  const joined = isAbsoluteIn(value, true) ? value : `${base}/${value}`;
+  const [prefix, rest] = splitRoot(joined, true) ?? ["", joined];
+  const parts = [];
+  for (const part of rest.split(/[\\/]/)) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return prefix + parts.join("\\");
+}
+function resolvePathIn(value, base, searchDirs, win) {
+  if (!value || ["-", "disabled", "optional"].includes(value)) return value;
+  if (isAbsoluteIn(value, win) || SCHEME.test(value)) return value;
+  const fromBase = joinNormIn(base, value, win);
+  const bare = !/^\.\.?(\/|$)/.test(win ? value.replace(/\\/g, "/") : value);
+  if (bare && searchDirs.length > 0 && !fs.existsSync(fromBase)) {
+    for (const dir of searchDirs) {
+      const candidate = joinNormIn(dir, value, win);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  return fromBase;
+}
+function dirname(p) {
+  return dirnameIn(p, WINDOWS);
+}
+function joinNorm(base, value) {
+  return joinNormIn(base, value, WINDOWS);
+}
+
 // packages/js/src/index.ts
 var MAX_VALUES_SLOT = 1e9;
 var SHELL_COMPLETION_LIMIT = 1e3;
@@ -277,15 +336,15 @@ function isKnownRule(rule) {
   if (/^json:./s.test(rule)) return !rule.startsWith("json:{") || isJson(rule.slice(5));
   return false;
 }
-var SCHEME = /^[A-Za-z][A-Za-z0-9+.-]+:/;
+var SCHEME2 = /^[A-Za-z][A-Za-z0-9+.-]+:/;
 function ruleSchema(rule, root, name) {
   if (!rule.startsWith("json:")) return null;
   const spec = rule.slice(5);
   if (spec.startsWith("{")) return JSON.parse(spec);
-  if (SCHEME.test(spec)) return { $ref: spec };
-  const file = path.resolve(root, spec);
+  if (SCHEME2.test(spec)) return { $ref: spec };
+  const file = joinNorm(root, spec);
   try {
-    const text = fs.readFileSync(file, "utf8");
+    const text = fs2.readFileSync(file, "utf8");
     if (isJson(text)) return JSON.parse(text);
   } catch {
   }
@@ -335,9 +394,9 @@ function describeRule(rule) {
   if (rule.startsWith("json:")) return rule.startsWith("json:{") ? "JSON" : `JSON: ${rule.slice(5)}`;
   return rule;
 }
-function isWritable(p, mode = fs.constants.W_OK) {
+function isWritable(p, mode = fs2.constants.W_OK) {
   try {
-    fs.accessSync(p, mode);
+    fs2.accessSync(p, mode);
     return true;
   } catch {
     return false;
@@ -345,7 +404,7 @@ function isWritable(p, mode = fs.constants.W_OK) {
 }
 function statKind(p) {
   try {
-    const st = fs.statSync(p);
+    const st = fs2.statSync(p);
     return st.isFile() ? "file" : st.isDirectory() ? "dir" : "other";
   } catch {
     return void 0;
@@ -355,14 +414,14 @@ function isBareProgram(value) {
   return value !== "" && !value.includes("/") && !(process.platform === "win32" && value.includes("\\"));
 }
 function isExecutableFile(p) {
-  return statKind(p) === "file" && (process.platform === "win32" || isWritable(p, fs.constants.X_OK));
+  return statKind(p) === "file" && (process.platform === "win32" || isWritable(p, fs2.constants.X_OK));
 }
 function isExecutable(value, env = process.env) {
   if (!isBareProgram(value)) return isExecutableFile(value);
   const exts = process.platform === "win32" ? ["", ...(env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)] : [""];
-  for (const dir of (env.PATH ?? "").split(path.delimiter)) {
+  for (const dir of (env.PATH ?? "").split(path2.delimiter)) {
     if (!dir) continue;
-    for (const ext of exts) if (isExecutableFile(path.join(dir, value + ext))) return true;
+    for (const ext of exts) if (isExecutableFile(path2.join(dir, value + ext))) return true;
   }
   return false;
 }
@@ -544,13 +603,13 @@ function validate(value, rule, name) {
       if (statKind(value) !== "file") fail(`file does not exist: ${value}`);
       return value;
     case "file:readable":
-      if (!isWritable(value, fs.constants.R_OK)) fail(`file is not readable: ${value}`);
+      if (!isWritable(value, fs2.constants.R_OK)) fail(`file is not readable: ${value}`);
       return value;
     case "file:writable":
       if (statKind(value) !== void 0) {
         if (!isWritable(value)) fail(`file is not writable: ${value}`);
       } else {
-        const dir = path.dirname(value);
+        const dir = dirname(value);
         if (statKind(dir) !== "dir" || !isWritable(dir)) fail(`directory is not writable: ${dir}`);
       }
       return value;
@@ -567,17 +626,7 @@ function validate(value, rule, name) {
   return value;
 }
 function resolvePath(value, base, searchDirs = []) {
-  if (!value || ["-", "disabled", "optional"].includes(value)) return value;
-  if (path.isAbsolute(value) || /^[A-Za-z][A-Za-z0-9+.-]+:/.test(value)) return value;
-  const fromBase = path.resolve(base, value);
-  const bare = !/^\.\.?(\/|$)/.test(value);
-  if (bare && searchDirs.length > 0 && !fs.existsSync(fromBase)) {
-    for (const dir of searchDirs) {
-      const candidate = path.resolve(dir, value);
-      if (fs.existsSync(candidate)) return candidate;
-    }
-  }
-  return fromBase;
+  return resolvePathIn(value, base, searchDirs, WINDOWS);
 }
 function wrapText(text, width) {
   const out = [];
@@ -601,8 +650,8 @@ function wrapText(text, width) {
   return out;
 }
 function isCommandAvailable(cmd, env) {
-  const candidates = cmd.includes("/") ? [cmd] : (env.PATH || "").split(path.delimiter).filter(Boolean).map((d) => path.join(d, cmd));
-  return candidates.some((c) => statKind(c) === "file" && isWritable(c, fs.constants.X_OK));
+  const candidates = cmd.includes("/") ? [cmd] : (env.PATH || "").split(path2.delimiter).filter(Boolean).map((d) => path2.join(d, cmd));
+  return candidates.some((c) => statKind(c) === "file" && isWritable(c, fs2.constants.X_OK));
 }
 function completionKind(rule, searchDirs) {
   if (rule === "file:executable") return ["command", searchDirs.join(":")];
@@ -675,9 +724,9 @@ var Cli = class _Cli {
   configValues = /* @__PURE__ */ new Map();
   /** Create an instance with the supplied configuration; omitted fields use the documented defaults. */
   constructor(opts = {}) {
-    this.name = opts.name ?? path.basename(process.argv[1] || "cli");
+    this.name = opts.name ?? path2.basename(process.argv[1] || "cli");
     this.cwd = opts.cwd ?? process.cwd();
-    this.root = path.resolve(this.cwd, opts.root ?? ".");
+    this.root = joinNorm(this.cwd, opts.root ?? ".");
     this.env = opts.env ?? process.env;
   }
   /** Set the description shown below the usage line; returns this CLI. */
@@ -748,7 +797,7 @@ var Cli = class _Cli {
     const fd = this.fdMapping().get(name);
     if (fd === void 0 || process.platform === "win32") return null;
     try {
-      fs.fstatSync(fd);
+      fs2.fstatSync(fd);
       return fd;
     } catch {
       return null;
@@ -785,7 +834,7 @@ var Cli = class _Cli {
     let text = typeof value === "string" ? value : JSON.stringify(value);
     if (!text.endsWith("\n")) text += "\n";
     try {
-      fs.writeSync(fd, text);
+      fs2.writeSync(fd, text);
     } catch {
     }
   }
@@ -912,7 +961,7 @@ var Cli = class _Cli {
     const opt = this.byLong.get(long);
     if (!opt) throw new Error(`setPathSearch: unknown option --${long}`);
     const list = Array.isArray(dirs) ? dirs : dirs.split(":");
-    opt.searchDirs = list.filter(Boolean).map((d) => path.resolve(this.root, d));
+    opt.searchDirs = list.filter(Boolean).map((d) => joinNorm(this.root, d));
     if (!opt.validation) opt.validation = "path";
     return this;
   }
@@ -1214,14 +1263,14 @@ var Cli = class _Cli {
     if (statKind(file) !== "file") return `Config file not found: ${file}`;
     if (stack.has(file)) return `Circular config include detected: ${file}`;
     stack.add(file);
-    const dir = path.dirname(file);
-    for (const line of fs.readFileSync(file, "utf8").split("\n").map((l) => l.replace(/\r$/, ""))) {
+    const dir = dirname(file);
+    for (const line of fs2.readFileSync(file, "utf8").split("\n").map((l) => l.replace(/\r$/, ""))) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
       const include = /^\s*@include\s+(.+)$/.exec(line);
       if (include) {
         const target = include[1].trim().replace(/^(['"])(.*)\1$/, "$2");
-        const err = this.readConfig(path.resolve(dir, target), depth + 1, stack);
+        const err = this.readConfig(joinNorm(dir, target), depth + 1, stack);
         if (err) return err;
         continue;
       }

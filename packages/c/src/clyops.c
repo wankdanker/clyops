@@ -873,12 +873,79 @@ static char* describe_rule(const char* r) {
     return xstrdup(r);
 }
 
-static char* dirname_dup(const char* path) {
-    const char* slash = strrchr(path, '/');
-    if (!slash) return xstrdup(".");
-    if (slash == path) return xstrdup("/");
-    return xstrndup(path, (size_t)(slash - path));
+/* Windows path rules (spec section 6) apply when compiled for Windows. The helpers take the style
+ * as a parameter so both are tested on every platform. */
+#ifdef _WIN32
+#define WINDOWS 1
+#else
+#define WINDOWS 0
+#endif
+
+static int is_sep(char c, int win) { return c == '/' || (win && c == '\\'); }
+
+/* Split path into its absolute prefix (malloc'd, normalized: "/" on POSIX, "\" separators on
+ * Windows) and the rest; 0 when it is relative. Windows: a drive root (C:\, C:/), a UNC share
+ * (\\server\share\), or a single leading separator. */
+static int split_root(const char* p, int win, char** prefix, const char** rest) {
+    if (!win) {
+        if (p[0] != '/') return 0;
+        *prefix = xstrdup("/");
+        *rest = p + 1;
+        return 1;
+    }
+    if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':' && is_sep(p[2], 1)) {
+        *prefix = fmt("%c:\\", p[0]);
+        *rest = p + 3;
+        return 1;
+    }
+    if (is_sep(p[0], 1) && is_sep(p[1], 1)) {
+        const char* server = p + 2;
+        size_t ns = strcspn(server, "/\\");
+        if (ns && server[ns]) {
+            const char* share = server + ns + 1;
+            size_t nh = strcspn(share, "/\\");
+            if (nh) {
+                *prefix = fmt("\\\\%.*s\\%.*s\\", (int)ns, server, (int)nh, share);
+                *rest = share[nh] ? share + nh + 1 : share + nh;
+                return 1;
+            }
+        }
+    }
+    if (is_sep(p[0], 1)) {
+        *prefix = xstrdup("\\");
+        *rest = p + 1;
+        return 1;
+    }
+    return 0;
 }
+
+static int is_absolute(const char* p, int win) {
+    char* prefix = NULL;
+    const char* rest;
+    int abs = split_root(p, win, &prefix, &rest);
+    free(prefix);
+    return abs;
+}
+
+static char* dirname_in(const char* path, int win) {
+    if (!win) {
+        const char* slash = strrchr(path, '/');
+        if (!slash) return xstrdup(".");
+        if (slash == path) return xstrdup("/");
+        return xstrndup(path, (size_t)(slash - path));
+    }
+    char* prefix = NULL;
+    const char* rest = path;
+    if (!split_root(path, 1, &prefix, &rest)) prefix = xstrdup("");
+    const char* last = NULL;
+    for (const char* c = rest; *c; c++)
+        if (is_sep(*c, 1)) last = c;
+    char* out = last ? fmt("%s%.*s", prefix, (int)(last - rest), rest) : xstrdup(*prefix ? prefix : ".");
+    free(prefix);
+    return out;
+}
+
+static char* dirname_dup(const char* path) { return dirname_in(path, WINDOWS); }
 
 /* Validate value against rule; returns NULL or a malloc'd error. *bool_norm gets "true"/"false" for bool rules. */
 static char* validate(const char* v, const char* rule, const char* name, const char** bool_norm) {
@@ -987,43 +1054,66 @@ static char* validate(const char* v, const char* rule, const char* name, const c
 /* ------------------------------------------------------------------------- */
 
 /* Lexically join and normalize (no symlink resolution). */
-static char* join_norm(const char* base, const char* value) {
-    char* joined = value[0] == '/' ? xstrdup(value) : fmt("%s/%s", base, value);
-    size_t n = strlen(joined);
+static char* join_norm_in(const char* base, const char* value, int win) {
+    char* joined = is_absolute(value, win) ? xstrdup(value) : fmt("%s/%s", base, value);
+    char* prefix = NULL;
+    const char* rest = joined;
+    if (!split_root(joined, win, &prefix, &rest)) {
+        prefix = xstrdup(win ? "" : "/");
+        rest = joined;
+    }
+    char* copy = xstrdup(rest);
+    size_t n = strlen(copy);
     char** parts = xalloc((n + 1) * sizeof(char*));
     size_t np = 0;
-    for (char* tok = strtok(joined, "/"); tok; tok = strtok(NULL, "/")) {
+    for (char* tok = strtok(copy, win ? "/\\" : "/"); tok; tok = strtok(NULL, win ? "/\\" : "/")) {
         if (streq(tok, ".")) continue;
         if (streq(tok, "..")) { if (np) np--; continue; }
         parts[np++] = tok;
     }
     sbuf b = {0};
-    if (!np) sb_put(&b, "/");
-    for (size_t i = 0; i < np; i++) { sb_putc(&b, '/'); sb_put(&b, parts[i]); }
+    sb_put(&b, prefix);
+    for (size_t i = 0; i < np; i++) {
+        if (i) sb_putc(&b, win ? '\\' : '/');
+        sb_put(&b, parts[i]);
+    }
     free(parts);
+    free(copy);
+    free(prefix);
     free(joined);
     return sb_take(&b);
 }
+
+static char* join_norm(const char* base, const char* value) { return join_norm_in(base, value, WINDOWS); }
 
 static int path_exists(const char* p) {
     struct stat st;
     return stat(p, &st) == 0;
 }
 
-static char* resolve_path(const char* value, const char* base, const svec* dirs) {
-    if (empty(value) || streq(value, "-") || streq(value, "disabled") || streq(value, "optional") || value[0] == '/')
+static char* resolve_path_in(const char* value, const char* base, const svec* dirs, int win) {
+    if (empty(value) || streq(value, "-") || streq(value, "disabled") || streq(value, "optional") || is_absolute(value, win))
         return xstrdup(value);
     if (re_match("^[A-Za-z][A-Za-z0-9+.-]+:", value)) return xstrdup(value);
-    char* from_base = join_norm(base, value);
-    int bare = !(streq(value, ".") || streq(value, "..") || starts(value, "./") || starts(value, "../"));
+    char* from_base = join_norm_in(base, value, win);
+    char* v = xstrdup(value);
+    if (win)
+        for (char* c = v; *c; c++)
+            if (*c == '\\') *c = '/';
+    int bare = !(streq(v, ".") || streq(v, "..") || starts(v, "./") || starts(v, "../"));
+    free(v);
     if (bare && dirs && dirs->len && !path_exists(from_base)) {
         for (size_t i = 0; i < dirs->len; i++) {
-            char* candidate = join_norm(dirs->v[i], value);
+            char* candidate = join_norm_in(dirs->v[i], value, win);
             if (path_exists(candidate)) { free(from_base); return candidate; }
             free(candidate);
         }
     }
     return from_base;
+}
+
+static char* resolve_path(const char* value, const char* base, const svec* dirs) {
+    return resolve_path_in(value, base, dirs, WINDOWS);
 }
 
 /* A path value resolved (spec section 6), except a bare program name, which stays as given. */

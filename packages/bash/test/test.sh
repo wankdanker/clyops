@@ -191,5 +191,32 @@ check "complete: --complete-values errors" "No completer for 'nope'|Completer fo
     run 'f() { return 1; }; clyops_opt NAME name "" optional "Name"; clyops_complete name f; clyops_run --complete-values name "" 5 0' | sed 's/.*\] //'
     run 'clyops_opt NAME name "" optional "Name"; clyops_run --complete-values name "" 0 0' | sed 's/.*\] //'; } | paste -sd'|' -)"
 
+# Path rules in both styles (spec section 6), on every platform. Each case prints "got" for one
+# call; the cases of a group run in one bash.
+paths() { # win "fn arg..." ...
+    local win="$1"; shift
+    run 'for c in "$@"; do eval "set -- $c"; "$1" "${@:2}"; printf "%s|" "$_r"; done' "${@/%/ $win}"
+}
+
+check "paths: POSIX" '/etc/x.conf|/b/c|/b/..\x|/b/C:\x|/b/x:y|/a|/|' "$(paths 0 \
+    "_clyops_resolve /etc/x.conf /b ''" "_clyops_resolve a/../c /b ''" "_clyops_resolve '..\\x' /b ''" \
+    "_clyops_resolve 'C:\\x' /b ''" "_clyops_resolve x:y /b ''" \
+    "_clyops_dirname /a/b.conf" "_clyops_dirname /b.conf")"
+
+check "paths: Windows absolute values pass through" 'C:\x\y.conf|c:/x/y.conf|\\server\share\y.conf|\x|/x|https://example.com/x|' "$(paths 1 \
+    "_clyops_resolve 'C:\\x\\y.conf' 'C:\\b' ''" "_clyops_resolve c:/x/y.conf 'C:\\b' ''" \
+    "_clyops_resolve '\\\\server\\share\\y.conf' 'C:\\b' ''" "_clyops_resolve '\\x' 'C:\\b' ''" \
+    "_clyops_resolve /x 'C:\\b' ''" "_clyops_resolve https://example.com/x 'C:\\b' ''")"
+
+check "paths: Windows relative values join the base" 'C:\Users\me\x.conf|C:\Users\x.conf|C:\Users\me\b\c|C:\x|C:\b\x:y|\\srv\share\d\x|\\srv\share\x|' "$(paths 1 \
+    "_clyops_resolve x.conf 'C:\\Users\\me' ''" "_clyops_resolve '..\\x.conf' 'C:\\Users\\me' ''" \
+    "_clyops_resolve ./a/../b/c C:/Users/me ''" "_clyops_resolve '..\\..\\..\\x' 'C:\\a' ''" \
+    "_clyops_resolve x:y 'C:\\b' ''" "_clyops_resolve x '\\\\srv\\share\\d' ''" \
+    "_clyops_resolve '..\\..\\x' '\\\\srv\\share\\d' ''")"
+
+check "paths: Windows dirname and join" 'C:\a|C:\|C:\a|\\srv\share\|.|D:\x|' "$(paths 1 \
+    "_clyops_dirname 'C:\\a\\b.conf'" "_clyops_dirname 'C:\\b.conf'" "_clyops_dirname C:/a/b.conf" \
+    "_clyops_dirname '\\\\srv\\share\\b.conf'" "_clyops_dirname b.conf" "_clyops_abspath 'D:\\x' 'C:\\a'")"
+
 if (( failures )); then echo "$failures failed"; exit 1; fi
 echo "all passed"

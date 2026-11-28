@@ -31,6 +31,7 @@ module Clyops
   end
 
   VERSION: String
+  WINDOWS: bool
   class ValidationError < StandardError
   end
   class DefinitionError < StandardError
@@ -49,13 +50,18 @@ module Clyops
   def self.path_rule?: (String rule) -> bool
   def self.describe_rule: (String rule) -> String
   def self.validate: (String value, String rule, String name) -> scalar
+  def self.split_root: (String path, bool win) -> [String, String]?
+  def self.dirname_in: (String path, bool win) -> String
+  def self.join_norm_in: (String base, String value, bool win) -> String
   def self.normpath: (String base, String value) -> String
+  def self.dirname: (String path) -> String
   def self.bare_program?: (String value) -> bool
   def self.executable?: (String value, ?Hash[String, String] env) -> bool
   def self.executable_file?: (String path) -> bool
   def self.json?: (String text) -> bool
   def self.rule_schema: (String rule, String root, String name) -> untyped
   def self.resolve_path: (String value, String base, ?Array[String] search_dirs) -> String
+  def self.resolve_path_in: (String value, String base, Array[String] search_dirs, bool win) -> String
   def self.wrap_text: (String text, Integer width) -> Array[String]
   def self.pretty_json: (untyped value) -> String
   def self.completion_kind: (String rule, Array[String] search_dirs) -> [String, String]

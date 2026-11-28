@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { format } from 'node:util';
 import { COMPLETION_SCRIPTS } from './completions.js';
+import { WINDOWS, dirname, joinNorm, resolvePathIn } from './paths.js';
 
 /** A single resolved string, number, or boolean. */
 export type Scalar = string | number | boolean;
@@ -244,7 +245,7 @@ function ruleSchema(rule: string, root: string, name: string): unknown {
   const spec = rule.slice(5);
   if (spec.startsWith('{')) return JSON.parse(spec);
   if (SCHEME.test(spec)) return { $ref: spec };
-  const file = path.resolve(root, spec);
+  const file = joinNorm(root, spec);
   try {
     const text = fs.readFileSync(file, 'utf8');
     if (isJson(text)) return JSON.parse(text);
@@ -487,7 +488,7 @@ export function validate(value: string, rule: string, name: string): Scalar {
       if (statKind(value) !== undefined) {
         if (!isWritable(value)) fail(`file is not writable: ${value}`);
       } else {
-        const dir = path.dirname(value);
+        const dir = dirname(value);
         if (statKind(dir) !== 'dir' || !isWritable(dir)) fail(`directory is not writable: ${dir}`);
       }
       return value;
@@ -509,17 +510,7 @@ export function validate(value: string, rule: string, name: string): Scalar {
  * missing under `base` fall back to the first search dir that has them.
  */
 export function resolvePath(value: string, base: string, searchDirs: string[] = []): string {
-  if (!value || ['-', 'disabled', 'optional'].includes(value)) return value;
-  if (path.isAbsolute(value) || /^[A-Za-z][A-Za-z0-9+.-]+:/.test(value)) return value;
-  const fromBase = path.resolve(base, value);
-  const bare = !/^\.\.?(\/|$)/.test(value);
-  if (bare && searchDirs.length > 0 && !fs.existsSync(fromBase)) {
-    for (const dir of searchDirs) {
-      const candidate = path.resolve(dir, value);
-      if (fs.existsSync(candidate)) return candidate;
-    }
-  }
-  return fromBase;
+  return resolvePathIn(value, base, searchDirs, WINDOWS);
 }
 
 /** Greedy word wrap that keeps existing line breaks (spec section 7). */
@@ -635,7 +626,7 @@ export class Cli {
   constructor(opts: CliOptions = {}) {
     this.name = opts.name ?? path.basename(process.argv[1] || 'cli');
     this.cwd = opts.cwd ?? process.cwd();
-    this.root = path.resolve(this.cwd, opts.root ?? '.');
+    this.root = joinNorm(this.cwd, opts.root ?? '.');
     this.env = opts.env ?? process.env;
   }
 
@@ -877,7 +868,7 @@ export class Cli {
     const opt = this.byLong.get(long);
     if (!opt) throw new Error(`setPathSearch: unknown option --${long}`);
     const list = Array.isArray(dirs) ? dirs : dirs.split(':');
-    opt.searchDirs = list.filter(Boolean).map((d) => path.resolve(this.root, d));
+    opt.searchDirs = list.filter(Boolean).map((d) => joinNorm(this.root, d));
     if (!opt.validation) opt.validation = 'path';
     return this;
   }
@@ -1144,7 +1135,7 @@ export class Cli {
     if (statKind(file) !== 'file') return `Config file not found: ${file}`;
     if (stack.has(file)) return `Circular config include detected: ${file}`;
     stack.add(file);
-    const dir = path.dirname(file);
+    const dir = dirname(file);
 
     for (const line of fs.readFileSync(file, 'utf8').split('\n').map((l) => l.replace(/\r$/, ''))) {
       const trimmed = line.trim();
@@ -1152,7 +1143,7 @@ export class Cli {
       const include = /^\s*@include\s+(.+)$/.exec(line);
       if (include) {
         const target = include[1].trim().replace(/^(['"])(.*)\1$/, '$2');
-        const err = this.readConfig(path.resolve(dir, target), depth + 1, stack);
+        const err = this.readConfig(joinNorm(dir, target), depth + 1, stack);
         if (err) return err;
         continue;
       }
