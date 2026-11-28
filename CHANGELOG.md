@@ -5,6 +5,13 @@ section here.
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: absolute paths (`C:\...`, `C:/...`, `\\server\share\...`) for `path`, `file:*` and
+  `dir:*` values were joined onto the base directory, and relative values were joined with `/`.
+  Paths now follow Windows rules there (spec section 6): `\` separates components, drive and UNC
+  roots are absolute, and resolved paths use `\`. Other platforms are unchanged.
+
 ## [0.13.1] - 2026-11-11
 
 Bash completion works for values containing `:` or `@`.

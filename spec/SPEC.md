@@ -409,6 +409,13 @@ base-relative path is used so that errors name the path the user expects.
 Search dirs themselves are resolved against `root`. Positional arguments have
 no search dirs.
 
+On Windows, `\` is a separator as well as `/`, and a value is absolute when it
+starts with a drive root (`C:\`, `C:/`), a UNC share (`\\server\share\`), or a
+single separator (`\x`, `/x`, rooted on the current drive). A drive letter with
+no separator after it (`C:x`) is relative, like `x:y`. Resolved paths keep the
+value's drive or share and use `\` between components (`C:\Users\me\x.conf`).
+Elsewhere `\` is an ordinary character and only `/` makes a path absolute.
+
 ## 7. Help text
 
 Output is a sequence of sections joined by a single blank line, ending with a
