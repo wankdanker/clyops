@@ -33,8 +33,14 @@ function run(command, args = []) {
 }
 
 try {
-  run(['cargo', 'build', '--locked', '--manifest-path', 'packages/rust/Cargo.toml']);
-  run(['rustc', '--edition=2021', path.join(sourceDir, 'plan.rs'), '--extern', `clyops=${root}/packages/rust/target/debug/libclyops.rlib`, '-L', `dependency=${root}/packages/rust/target/debug/deps`, '-o', path.join(scratch, 'plan-rust')]);
+  // Cargo reports where it put each rlib; the layout under target/ differs between versions.
+  const rlibs = new Map();
+  for (const line of run(['cargo', 'build', '--locked', '--message-format=json', '--manifest-path', 'packages/rust/Cargo.toml']).split('\n')) {
+    const msg = line.startsWith('{') ? JSON.parse(line) : {};
+    if (msg.reason === 'compiler-artifact') for (const f of msg.filenames) if (f.endsWith('.rlib')) rlibs.set(msg.target.name, f);
+  }
+  const deps = [...new Set([...rlibs.values()].map((f) => path.dirname(f)))].sort().flatMap((d) => ['-L', `dependency=${d}`]);
+  run(['rustc', '--edition=2021', path.join(sourceDir, 'plan.rs'), '--extern', `clyops=${rlibs.get('clyops')}`, ...deps, '-o', path.join(scratch, 'plan-rust')]);
   buildSync({ entryPoints: [path.join(sourceDir, 'plan.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: path.join(scratch, 'plan.cjs'), alias: { clyops: path.join(root, 'packages/js/dist/esm/index.js') } });
   const variants = [
     { id: 'python', name: 'Python', file: 'plan.py', command: ['python3', path.join(sourceDir, 'plan.py')], display: 'python scripts/plan.py', install: 'python -m pip install clyops' },
