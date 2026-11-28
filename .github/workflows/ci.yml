@@ -199,6 +199,26 @@ jobs:
       - run: javac -Xlint:all,-serial -Werror -cp target/classes -d target/examples examples/Demo.java examples/Tasks.java
       - run: python3 ../../tools/conformance.py java
 
+  # Paths follow Windows rules on Windows (spec section 6). The full suites drive POSIX fixtures,
+  # so this runs the path unit tests only: both styles, and the public resolver on this platform.
+  windows-paths:
+    runs-on: windows-latest
+    # A hung step fails here, not at the runner\'s 6-hour limit (#47).
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --lib path_tests
+        working-directory: packages/rust
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache-dependency-path: packages/go/go.mod }
+      - run: go test -run '^TestPath' .
+        working-directory: packages/go
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: python -m unittest discover -s tests -k PathTest
+        working-directory: packages/python
+
   dispatch:
     strategy:
       fail-fast: false
