@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import shutil
 import sys
@@ -291,7 +292,7 @@ def _rule_schema(rule: str, root: str, name: str) -> object:
         return json.loads(spec)
     if _SCHEME.match(spec):
         return {"$ref": spec}
-    path = os.path.normpath(os.path.join(root, spec))
+    path = _join_norm(root, spec)
     try:
         with open(path, encoding="utf-8") as fh:
             text = fh.read()
@@ -463,7 +464,7 @@ def validate(value: str, rule: str, name: str) -> Scalar:
             if not os.access(value, os.W_OK):
                 fail(f"file is not writable: {value}")
         else:
-            directory = os.path.dirname(value)
+            directory = _dirname(value)
             if not (os.path.isdir(directory) and os.access(directory, os.W_OK)):
                 fail(f"directory is not writable: {directory}")
     elif rule == "file:executable":
@@ -478,17 +479,88 @@ def validate(value: str, rule: str, name: str) -> Scalar:
     return value
 
 
+# Windows path rules (spec section 6) apply when running on Windows. The helpers take the style
+# as a parameter so both are tested on every platform; POSIX keeps posixpath's behavior.
+_WINDOWS = os.name == "nt"
+_UNC = re.compile(r"([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?\Z", re.DOTALL)
+
+
+def _is_sep(c: str, win: bool) -> bool:
+    return c == "/" or (win and c == "\\")
+
+
+def _split_root(path: str, win: bool) -> Optional[Tuple[str, str]]:
+    """The absolute prefix of `path` and the rest, or None when it is relative. POSIX: `/`.
+    Windows: a drive root (`C:\\`, `C:/`), a UNC share (`\\\\server\\share\\`) or a single
+    leading separator. The prefix is normalized (`\\` separators on Windows)."""
+    if not win:
+        return ("/", path[1:]) if path.startswith("/") else None
+    if len(path) >= 3 and path[0].isascii() and path[0].isalpha() and path[1] == ":" and _is_sep(path[2], True):
+        return (path[0] + ":\\", path[3:])
+    if len(path) >= 2 and _is_sep(path[0], True) and _is_sep(path[1], True):
+        unc = _UNC.match(path, 2)
+        if unc:
+            return ("\\\\" + unc.group(1) + "\\" + unc.group(2) + "\\", unc.group(3) or "")
+    if path and _is_sep(path[0], True):
+        return ("\\", path[1:])
+    return None
+
+
+def _is_absolute(path: str, win: bool) -> bool:
+    return _split_root(path, win) is not None
+
+
+def _dirname_in(path: str, win: bool) -> str:
+    if not win:
+        return posixpath.dirname(path)
+    prefix, rest = _split_root(path, True) or ("", path)
+    i = max(rest.rfind("/"), rest.rfind("\\"))
+    if i >= 0:
+        return prefix + rest[:i]
+    return prefix or "."
+
+
+def _join_norm_in(base: str, value: str, win: bool) -> str:
+    """`value` joined onto `base` unless absolute, normalized lexically (no symlinks)."""
+    if not win:
+        return posixpath.normpath(posixpath.join(base, value))
+    joined = value if _is_absolute(value, True) else base + "/" + value
+    prefix, rest = _split_root(joined, True) or ("", joined)
+    parts: List[str] = []
+    for part in re.split(r"[\\/]", rest):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(part)
+    return prefix + "\\".join(parts)
+
+
+def _dirname(path: str) -> str:
+    return _dirname_in(path, _WINDOWS)
+
+
+def _join_norm(base: str, value: str) -> str:
+    return _join_norm_in(base, value, _WINDOWS)
+
+
 def resolve_path(value: str, base: str, search_dirs: Sequence[str] = ()) -> str:
     """Resolve a path value against `base` (spec section 6)."""
+    return _resolve_path_in(value, base, search_dirs, _WINDOWS)
+
+
+def _resolve_path_in(value: str, base: str, search_dirs: Sequence[str], win: bool) -> str:
     if not value or value in ("-", "disabled", "optional"):
         return value
-    if os.path.isabs(value) or re.match(r"[A-Za-z][A-Za-z0-9+.-]+:", value):
+    if _is_absolute(value, win) or _SCHEME.match(value):
         return value
-    from_base = os.path.normpath(os.path.join(base, value))
-    bare = not re.match(r"\.\.?(/|$)", value)
+    from_base = _join_norm_in(base, value, win)
+    bare = not re.match(r"\.\.?(/|$)", value.replace("\\", "/") if win else value)
     if bare and search_dirs and not os.path.exists(from_base):
         for directory in search_dirs:
-            candidate = os.path.normpath(os.path.join(directory, value))
+            candidate = _join_norm_in(directory, value, win)
             if os.path.exists(candidate):
                 return candidate
     return from_base
@@ -638,7 +710,7 @@ class Cli:
         """Create a CLI. name defaults to argv[0], cwd to the working directory, root to cwd, and env to os.environ."""
         self.name = name or os.path.basename(sys.argv[0] or "cli")
         self.cwd = cwd or os.getcwd()
-        self.root = os.path.normpath(os.path.join(self.cwd, root or "."))
+        self.root = _join_norm(self.cwd, root or ".")
         self.env = os.environ if env is None else env
         self.description = ""
         self.epilog = ""
@@ -881,7 +953,7 @@ class Cli:
         """Fallback dirs (relative to root) for bare relative values of a path option."""
         opt = self._by_long[long]
         items = dirs.split(":") if isinstance(dirs, str) else list(dirs)
-        opt.search_dirs = [os.path.normpath(os.path.join(self.root, d)) for d in items if d]
+        opt.search_dirs = [_join_norm(self.root, d) for d in items if d]
         if not opt.rule:
             opt.rule = "path"
         return self
@@ -1182,7 +1254,7 @@ class Cli:
         if path in stack:
             raise _ParseError(f"Circular config include detected: {path}")
         stack.add(path)
-        directory = os.path.dirname(path)
+        directory = _dirname(path)
         with open(path, encoding="utf-8", newline="") as fh:
             lines = fh.read().split("\n")
         for line in lines:
@@ -1196,7 +1268,7 @@ class Cli:
                 quoted = re.fullmatch(r"(['\"])(.*)\1", target)
                 if quoted:
                     target = quoted.group(2)
-                self._read_config(os.path.normpath(os.path.join(directory, target)), depth + 1, stack)
+                self._read_config(_join_norm(directory, target), depth + 1, stack)
                 continue
             if self._config_prefixes:
                 prefix = next((p for p in self._config_prefixes if line.startswith(p)), None)

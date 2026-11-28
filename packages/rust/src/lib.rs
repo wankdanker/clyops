@@ -2623,7 +2623,7 @@ fn parse_fd_mapping(raw: &str, warn_bad: bool) -> HashMap<String, i32> {
 
 #[cfg(test)]
 mod path_tests {
-    use super::{dirname_in, join_norm_in, resolve_path_in};
+    use super::{dirname_in, join_norm_in, resolve_path, resolve_path_in};
 
     #[test]
     fn posix_paths() {
@@ -2664,5 +2664,14 @@ mod path_tests {
         assert_eq!(dirname_in("\\\\srv\\share\\b.conf", true), "\\\\srv\\share\\");
         assert_eq!(dirname_in("b.conf", true), ".");
         assert_eq!(join_norm_in("C:\\a", "D:\\x", true), "D:\\x");
+    }
+
+    #[test]
+    fn public_resolve_path_follows_this_platform() {
+        if cfg!(windows) {
+            assert_eq!(resolve_path("x.conf", "C:\\Users\\me", &[]), "C:\\Users\\me\\x.conf");
+        } else {
+            assert_eq!(resolve_path("C:\\x", "/b", &[]), "/b/C:\\x");
+        }
     }
 }

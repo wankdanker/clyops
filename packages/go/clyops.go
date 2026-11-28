@@ -152,10 +152,7 @@ func ruleSchema(rule, root, name string) json.RawMessage {
 		ref, _ := json.Marshal(map[string]string{"$ref": spec})
 		return ref
 	}
-	path := filepath.Clean(spec)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(root, spec)
-	}
+	path := joinNorm(root, spec)
 	if text, err := os.ReadFile(path); err == nil && utf8.Valid(text) && IsJSON(string(text)) {
 		return json.RawMessage(text)
 	}
@@ -342,7 +339,7 @@ func Validate(value, rule, name string) (any, error) {
 			if !accessible(value, 2) {
 				return fail("file is not writable: %s", value)
 			}
-		} else if dir := filepath.Dir(value); !isDir(dir) || !accessible(dir, 2) {
+		} else if dir := dirname(value); !isDir(dir) || !accessible(dir, 2) {
 			return fail("directory is not writable: %s", dir)
 		}
 	case rule == "file:executable":
@@ -566,21 +563,7 @@ func isDir(path string) bool {
 // ResolvePath resolves a path value against base (spec section 6), trying
 // searchDirs for bare names that don't exist under base.
 func ResolvePath(value, base string, searchDirs []string) string {
-	if value == "" || value == "-" || value == "disabled" || value == "optional" {
-		return value
-	}
-	if filepath.IsAbs(value) || reScheme.MatchString(value) {
-		return value
-	}
-	fromBase := filepath.Join(base, value)
-	if !reDotRel.MatchString(value) && len(searchDirs) > 0 && !exists(fromBase) {
-		for _, dir := range searchDirs {
-			if candidate := filepath.Join(dir, value); exists(candidate) {
-				return candidate
-			}
-		}
-	}
-	return fromBase
+	return resolvePathIn(value, base, searchDirs, windows)
 }
 
 func exists(path string) bool {
@@ -878,10 +861,7 @@ func New() *Cli {
 
 // root is Root resolved against Cwd.
 func (c *Cli) root() string {
-	if filepath.IsAbs(c.Root) {
-		return filepath.Clean(c.Root)
-	}
-	return filepath.Join(c.Cwd, c.Root)
+	return joinNorm(c.Cwd, c.Root)
 }
 
 // SetDescription sets the text shown under the usage line.
@@ -1177,7 +1157,7 @@ func (c *Cli) SetPathSearch(long, dirs string) *Cli {
 	opt.searchDirs = nil
 	for _, d := range strings.Split(dirs, ":") {
 		if d != "" {
-			opt.searchDirs = append(opt.searchDirs, filepath.Join(c.root(), d))
+			opt.searchDirs = append(opt.searchDirs, joinNorm(c.root(), d))
 		}
 	}
 	if opt.rule == "" {
@@ -1671,7 +1651,7 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 		panic(parseError("Circular config include detected: " + path))
 	}
 	stack[path] = true
-	dir := filepath.Dir(path)
+	dir := dirname(path)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		panic(parseError("Config file not found: " + path))
@@ -1687,7 +1667,7 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 			if len(target) >= 2 && (target[0] == '"' || target[0] == '\'') && target[len(target)-1] == target[0] {
 				target = target[1 : len(target)-1]
 			}
-			c.readConfig(filepath.Join(dir, target), depth+1, stack)
+			c.readConfig(joinNorm(dir, target), depth+1, stack)
 			continue
 		}
 		body := line

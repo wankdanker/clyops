@@ -251,7 +251,7 @@ module Clyops
       if File.exist?(value) || File.symlink?(value)
         fail_with.("file is not writable: #{value}") unless File.writable?(value)
       else
-        dir = File.dirname(value)
+        dir = dirname(value)
         fail_with.("directory is not writable: #{dir}") unless File.directory?(dir) && File.writable?(dir)
       end
     when "file:executable"
@@ -452,13 +452,73 @@ module Clyops
     File.file?(path) && (!File::ALT_SEPARATOR.nil? || File.executable?(path))
   end
 
+  # Whether paths follow the Windows rules of spec section 6 on this platform.
+  WINDOWS = !File::ALT_SEPARATOR.nil?
+
+  # Split `path` into its absolute prefix and the rest, or nil when it is
+  # relative. POSIX: `/`. Windows (`win`): a drive root (`C:\`, `C:/`), a UNC
+  # share (`\\server\share\`), or a single leading separator; the prefix uses `\`.
+  # @param path [String] The path.
+  # @param win [Boolean] Whether to apply the Windows rules.
+  # @return [Array(String, String), nil] the prefix and the rest.
+  def split_root(path, win)
+    return path.start_with?("/") ? ["/", path[1..]] : nil unless win
+    return ["#{path[0]}:\\", path[3..]] if path.match?(%r{\A[A-Za-z]:[\\/]})
+
+    if (unc = path.match(%r{\A[\\/]{2}([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?\z}m))
+      return ["\\\\#{unc[1]}\\#{unc[2]}\\", unc[3] || ""]
+    end
+    path.match?(%r{\A[\\/]}) ? ["\\", path[1..]] : nil
+  end
+
+  # The directory part of `path`, in the Windows style when `win`.
+  # @param path [String] The path.
+  # @param win [Boolean] Whether to apply the Windows rules.
+  # @return [String] the directory (`.` when there is none).
+  def dirname_in(path, win)
+    return File.dirname(path) unless win
+
+    prefix, rest = split_root(path, true) || ["", path]
+    i = rest.rindex(%r{[\\/]})
+    return prefix + rest[0...i] if i
+
+    prefix.empty? ? "." : prefix
+  end
+
+  # `value` joined onto `base` unless absolute, normalized lexically (no
+  # symlinks), in the Windows style when `win`.
+  # @param base [String] The base directory.
+  # @param value [String] The path.
+  # @param win [Boolean] Whether to apply the Windows rules.
+  # @return [String] the joined path.
+  def join_norm_in(base, value, win)
+    return Pathname.new(base).join(value).cleanpath.to_s unless win
+
+    joined = split_root(value, true) ? value : "#{base}/#{value}"
+    prefix, rest = split_root(joined, true) || ["", joined]
+    parts = []
+    rest.split(%r{[\\/]}).each do |part|
+      next if part.empty? || part == "."
+
+      part == ".." ? parts.pop : parts.push(part)
+    end
+    prefix + parts.join("\\")
+  end
+
   # Join and normalize like Python's os.path.normpath(os.path.join(...)): an
-  # absolute `value` replaces `base`.
+  # absolute `value` replaces `base`. Windows paths follow spec section 6.
   # @param base [String] The base value.
   # @param value [Object] The value value.
   # @return [String] the documented result.
   def normpath(base, value)
-    Pathname.new(base).join(value).cleanpath.to_s
+    join_norm_in(base, value, WINDOWS)
+  end
+
+  # The directory part of `path` on this platform.
+  # @param path [String] The path.
+  # @return [String] the directory.
+  def dirname(path)
+    dirname_in(path, WINDOWS)
   end
 
   # Resolve a path value against `base` (spec section 6).
@@ -467,13 +527,24 @@ module Clyops
   # @param search_dirs [Array<String>] The search dirs value.
   # @return [String] the documented result.
   def resolve_path(value, base, search_dirs = [])
-    return value if value.empty? || %w[- disabled optional].include?(value)
-    return value if value.start_with?("/") || value.match?(/\A[A-Za-z][A-Za-z0-9+.-]+:/)
+    resolve_path_in(value, base, search_dirs, WINDOWS)
+  end
 
-    from_base = normpath(base, value)
-    if !value.match?(%r{\A\.\.?(/|\z)}) && !search_dirs.empty? && !File.exist?(from_base)
+  # {resolve_path} in the Windows style when `win`.
+  # @param value [String] The value.
+  # @param base [String] The base directory.
+  # @param search_dirs [Array<String>] Fallback directories for bare names.
+  # @param win [Boolean] Whether to apply the Windows rules.
+  # @return [String] the resolved path.
+  def resolve_path_in(value, base, search_dirs, win)
+    return value if value.empty? || %w[- disabled optional].include?(value)
+    return value if split_root(value, win) || value.match?(/\A[A-Za-z][A-Za-z0-9+.-]+:/)
+
+    from_base = join_norm_in(base, value, win)
+    plain = win ? value.tr("\\", "/") : value
+    if !plain.match?(%r{\A\.\.?(/|\z)}) && !search_dirs.empty? && !File.exist?(from_base)
       search_dirs.each do |dir|
-        candidate = normpath(dir, value)
+        candidate = join_norm_in(dir, value, win)
         return candidate if File.exist?(candidate)
       end
     end
@@ -1607,7 +1678,7 @@ module Clyops
       raise ParseError, "Circular config include detected: #{path}" if stack.key?(path)
 
       stack[path] = true
-      dir = File.dirname(path)
+      dir = Clyops.dirname(path)
       File.read(path, encoding: "UTF-8").split("\n", -1).each do |line|
         line = line.delete_suffix("\r")
         trimmed = line.strip

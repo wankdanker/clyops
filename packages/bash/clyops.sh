@@ -455,6 +455,34 @@ _clyops_is_bool_like() {
     return 1
 }
 
+# Windows path rules (spec section 6) apply where paths are Windows paths. Bash always runs on a
+# POSIX layer (Linux, macOS, WSL, and on Windows MSYS2 and Cygwin, where the working directory is
+# /c/...), so the style is POSIX; the helpers take it as a parameter so both are tested.
+_CLYOPS_WIN=0
+
+# The absolute prefix of $1 (normalized: "/" on POSIX, "\" separators on Windows) into _r and the
+# rest into _r2; fails when $1 is relative. Windows ($2 = 1): a drive root (C:\, C:/), a UNC share
+# (\\server\share\), or a single leading separator.
+_clyops_split_root() { # path [win]
+    local drive='^([A-Za-z]):[\/]' unc='^[\/][\/]([^\/]+)[\/]([^\/]+)([\/](.*))?$'
+    if [[ "${2:-$_CLYOPS_WIN}" != 1 ]]; then
+        [[ "$1" == /* ]] || return 1
+        _r=/; _r2="${1:1}"; return 0
+    fi
+    if [[ "$1" =~ $drive ]]; then _r="${BASH_REMATCH[1]}:\\"; _r2="${1:3}"; return 0; fi
+    if [[ "$1" =~ $unc ]]; then _r="\\\\${BASH_REMATCH[1]}\\${BASH_REMATCH[2]}\\"; _r2="${BASH_REMATCH[4]}"; return 0; fi
+    if [[ "$1" == [\\/]* ]]; then _r='\'; _r2="${1:1}"; return 0; fi
+    return 1
+}
+
+# The directory part of $1 into _r.
+_clyops_dirname() { # path [win]
+    if [[ "${2:-$_CLYOPS_WIN}" != 1 ]]; then _r="${1%/*}"; _r="${_r:-/}"; return; fi
+    local prefix="" rest="$1"
+    if _clyops_split_root "$1" 1; then prefix="$_r"; rest="$_r2"; fi
+    if [[ "$rest" == *[\\/]* ]]; then _r="$prefix${rest%[\\/]*}"; else _r="${prefix:-.}"; fi
+}
+
 # Lexically normalize an absolute path into _r.
 _clyops_normpath() {
     local IFS=/ part
@@ -471,8 +499,26 @@ _clyops_normpath() {
 }
 
 # Absolute, normalized form of $1 relative to $2, into _r.
-_clyops_abspath() {
-    if [[ "$1" == /* ]]; then _clyops_normpath "$1"; else _clyops_normpath "$2/$1"; fi
+_clyops_abspath() { # value base [win]
+    if [[ "${3:-$_CLYOPS_WIN}" != 1 ]]; then
+        if [[ "$1" == /* ]]; then _clyops_normpath "$1"; else _clyops_normpath "$2/$1"; fi
+        return
+    fi
+    local joined="$2/$1" prefix="" rest part IFS=/
+    local -a parts out=()
+    _clyops_split_root "$1" 1 && joined="$1"
+    rest="$joined"
+    if _clyops_split_root "$joined" 1; then prefix="$_r"; rest="$_r2"; fi
+    read -ra parts <<< "${rest//\\//}"
+    for part in "${parts[@]}"; do
+        case "$part" in
+            ""|.) ;;
+            ..) (( ${#out[@]} )) && unset 'out[${#out[@]}-1]' ;;
+            *) out+=("$part") ;;
+        esac
+    done
+    _r="${out[*]}"
+    _r="$prefix${_r//\//\\}"
 }
 
 # Resolve a path value (spec section 6) into _r.
@@ -558,23 +604,29 @@ _clyops_is_executable() {
     return 1
 }
 
-_clyops_resolve() {
-    local value="$1" base="$2" dirs="${3:-}" dir
+_clyops_resolve() { # value base [search-dirs] [win]
+    local value="$1" base="$2" dirs="${3:-}" win="${4:-$_CLYOPS_WIN}" dir plain="$1"
     case "$value" in
-        ""|-|disabled|optional|/*) _r="$value"; return ;;
+        ""|-|disabled|optional) _r="$value"; return ;;
     esac
-    if [[ "$value" =~ ^[A-Za-z][A-Za-z0-9+.-]+: ]]; then _r="$value"; return; fi
-    _clyops_abspath "$value" "$base"
+    if _clyops_split_root "$value" "$win" || [[ "$value" =~ ^[A-Za-z][A-Za-z0-9+.-]+: ]]; then _r="$value"; return; fi
+    _clyops_abspath "$value" "$base" "$win"
     local from_base="$_r"
+    [[ "$win" == 1 ]] && plain="${value//\\//}"
     if [[ -n "$dirs" && ! -e "$from_base" ]]; then
-        case "$value" in
+        case "$plain" in
             .|..|./*|../*) ;;
             *)
                 local IFS=:
                 for dir in $dirs; do
-                    [[ -n "$dir" && -e "$dir/$value" ]] || continue
-                    _clyops_abspath "$value" "$dir"
-                    return
+                    [[ -n "$dir" ]] || continue
+                    if [[ "$win" == 1 ]]; then
+                        _clyops_abspath "$value" "$dir" 1
+                        [[ -e "$_r" ]] && return
+                    elif [[ -e "$dir/$value" ]]; then
+                        _clyops_abspath "$value" "$dir"
+                        return
+                    fi
                 done
                 ;;
         esac
@@ -674,7 +726,7 @@ _clyops_validate() {
             if [[ -e "$v" ]]; then
                 [[ -w "$v" ]] || { _CLYOPS_ERROR="$name file is not writable: $v"; return 1; }
             else
-                local dir="${v%/*}"; dir="${dir:-/}"
+                local dir; _clyops_dirname "$v"; dir="$_r"
                 [[ -d "$dir" && -w "$dir" ]] || { _CLYOPS_ERROR="$name directory is not writable: $dir"; return 1; }
             fi ;;
         file:executable)
@@ -798,7 +850,7 @@ _clyops_read_config() { # file depth
     [[ -f "$file" ]] || { _CLYOPS_ERROR="Config file not found: $file"; return 1; }
     [[ -v "_CLYOPS_CFG_STACK[$file]" ]] && { _CLYOPS_ERROR="Circular config include detected: $file"; return 1; }
     _CLYOPS_CFG_STACK[$file]=1
-    dir="${file%/*}"; dir="${dir:-/}"
+    _clyops_dirname "$file"; dir="$_r"
     while IFS= read -r line || [[ -n "$line" ]]; do
         line="${line%$'\r'}"
         trimmed="${line#"${line%%[![:space:]]*}"}"

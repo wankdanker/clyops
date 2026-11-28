@@ -4,6 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+import clyops  # noqa: E402
 from clyops import (  # noqa: E402
     Cli,
     CompleteRequest,
@@ -288,6 +289,49 @@ class CliTest(unittest.TestCase):
             cli.complete_values("target", "", 5, 0, ["db"])
         with self.assertRaisesRegex(ValueError, "^No completer for 'url'$"):
             cli.complete_values("url", "", 5, 0, [])
+
+
+class PathTest(unittest.TestCase):
+    """Path rules in both styles (spec section 6), on every platform."""
+
+    def test_posix_paths(self):
+        resolve = clyops._resolve_path_in
+        self.assertEqual(resolve("/etc/x.conf", "/b", [], False), "/etc/x.conf")
+        self.assertEqual(resolve("a/../c", "/b", [], False), "/b/c")
+        self.assertEqual(resolve("..\\x", "/b", [], False), "/b/..\\x")
+        self.assertEqual(resolve("C:\\x", "/b", [], False), "/b/C:\\x")
+        self.assertEqual(resolve("x:y", "/b", [], False), "/b/x:y")
+        self.assertEqual(clyops._dirname_in("/a/b.conf", False), "/a")
+        self.assertEqual(clyops._dirname_in("/b.conf", False), "/")
+
+    def test_windows_absolute_values_pass_through(self):
+        for v in ["C:\\x\\y.conf", "c:/x/y.conf", "\\\\server\\share\\y.conf", "\\x", "/x"]:
+            self.assertEqual(clyops._resolve_path_in(v, "C:\\b", [], True), v)
+        self.assertEqual(clyops._resolve_path_in("https://example.com/x", "C:\\b", [], True), "https://example.com/x")
+
+    def test_windows_relative_values_join_the_base(self):
+        resolve = clyops._resolve_path_in
+        self.assertEqual(resolve("x.conf", "C:\\Users\\me", [], True), "C:\\Users\\me\\x.conf")
+        self.assertEqual(resolve("..\\x.conf", "C:\\Users\\me", [], True), "C:\\Users\\x.conf")
+        self.assertEqual(resolve("./a/../b/c", "C:/Users/me", [], True), "C:\\Users\\me\\b\\c")
+        self.assertEqual(resolve("..\\..\\..\\x", "C:\\a", [], True), "C:\\x")
+        self.assertEqual(resolve("x:y", "C:\\b", [], True), "C:\\b\\x:y")
+        self.assertEqual(resolve("x", "\\\\srv\\share\\d", [], True), "\\\\srv\\share\\d\\x")
+        self.assertEqual(resolve("..\\..\\x", "\\\\srv\\share\\d", [], True), "\\\\srv\\share\\x")
+
+    def test_windows_dirname_and_join(self):
+        self.assertEqual(clyops._dirname_in("C:\\a\\b.conf", True), "C:\\a")
+        self.assertEqual(clyops._dirname_in("C:\\b.conf", True), "C:\\")
+        self.assertEqual(clyops._dirname_in("C:/a/b.conf", True), "C:\\a")
+        self.assertEqual(clyops._dirname_in("\\\\srv\\share\\b.conf", True), "\\\\srv\\share\\")
+        self.assertEqual(clyops._dirname_in("b.conf", True), ".")
+        self.assertEqual(clyops._join_norm_in("C:\\a", "D:\\x", True), "D:\\x")
+
+    def test_public_resolve_path_follows_this_platform(self):
+        if os.name == "nt":
+            self.assertEqual(resolve_path("x.conf", "C:\\Users\\me"), "C:\\Users\\me\\x.conf")
+        else:
+            self.assertEqual(resolve_path("C:\\x", "/b"), "/b/C:\\x")
 
 
 if __name__ == "__main__":

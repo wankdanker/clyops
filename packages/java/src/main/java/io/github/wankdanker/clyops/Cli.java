@@ -275,27 +275,88 @@ public class Cli {
         if (!b[1].isEmpty() && num > number(b[1])) throw fail(name, "must be <= " + b[1] + ", got " + value);
     }
 
-    /** Like Python's os.path.dirname. */
-    private static String parent(String path) {
-        int slash = path.lastIndexOf('/');
-        if (slash < 0) return "";
-        String head = path.substring(0, slash + 1);
-        return head.matches("/+") ? head : head.replaceAll("/+$", "");
+    // Windows path rules (spec section 6) apply when running on Windows. The helpers take the
+    // style as a parameter so both are tested on every platform; POSIX keeps its behavior.
+    private static final Pattern DRIVE_ROOT = Pattern.compile("^[A-Za-z]:[\\\\/]");
+    private static final Pattern UNC_ROOT = Pattern.compile("^[\\\\/]{2}([^\\\\/]+)[\\\\/]([^\\\\/]+)(?:[\\\\/](.*))?$", Pattern.DOTALL);
+
+    private static boolean isSep(char c, boolean win) {
+        return c == '/' || (win && c == '\\');
     }
 
-    /** Join and normalize like Python's os.path.normpath(os.path.join(base, value)). */
+    /**
+     * The absolute prefix of {@code path} and the rest, or null when it is relative. POSIX: {@code /}.
+     * Windows: a drive root ({@code C:\}, {@code C:/}), a UNC share ({@code \\server\share\}), or a
+     * single leading separator; the prefix uses {@code \}.
+     */
+    static String[] splitRoot(String path, boolean win) {
+        if (!win) return path.startsWith("/") ? new String[] {"/", path.substring(1)} : null;
+        if (DRIVE_ROOT.matcher(path).find()) return new String[] {path.charAt(0) + ":\\", path.substring(3)};
+        Matcher unc = UNC_ROOT.matcher(path);
+        if (unc.matches()) {
+            return new String[] {"\\\\" + unc.group(1) + "\\" + unc.group(2) + "\\", unc.group(3) == null ? "" : unc.group(3)};
+        }
+        return !path.isEmpty() && isSep(path.charAt(0), true) ? new String[] {"\\", path.substring(1)} : null;
+    }
+
+    /** The directory part of {@code path}: like Python's os.path.dirname on POSIX, {@code .} for none on Windows. */
+    static String dirnameIn(String path, boolean win) {
+        if (!win) {
+            int slash = path.lastIndexOf('/');
+            if (slash < 0) return "";
+            String head = path.substring(0, slash + 1);
+            return head.matches("/+") ? head : head.replaceAll("/+$", "");
+        }
+        String[] root = splitRoot(path, true);
+        String prefix = root == null ? "" : root[0];
+        String rest = root == null ? path : root[1];
+        int i = Math.max(rest.lastIndexOf('/'), rest.lastIndexOf('\\'));
+        if (i >= 0) return prefix + rest.substring(0, i);
+        return prefix.isEmpty() ? "." : prefix;
+    }
+
+    /** {@code value} joined onto {@code base} unless absolute, normalized lexically (no symlinks). */
+    static String joinNormIn(String base, String value, boolean win) {
+        if (!win) return Paths.get(base).resolve(value).normalize().toString();
+        String joined = splitRoot(value, true) != null ? value : base + "/" + value;
+        String[] root = splitRoot(joined, true);
+        String prefix = root == null ? "" : root[0];
+        List<String> parts = new ArrayList<>();
+        for (String part : (root == null ? joined : root[1]).split("[\\\\/]")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..")) {
+                if (!parts.isEmpty()) parts.remove(parts.size() - 1);
+            } else {
+                parts.add(part);
+            }
+        }
+        return prefix + String.join("\\", parts);
+    }
+
+    /** Like Python's os.path.dirname; Windows paths follow spec section 6. */
+    private static String parent(String path) {
+        return dirnameIn(path, WINDOWS);
+    }
+
+    /** Join and normalize like Python's os.path.normpath(os.path.join(base, value)); Windows paths follow spec section 6. */
     static String normpath(String base, String value) {
-        return Paths.get(base).resolve(value).normalize().toString();
+        return joinNormIn(base, value, WINDOWS);
     }
 
     /** Resolve a path value against {@code base} (spec section 6), trying {@code searchDirs} for bare names. */
     public static String resolvePath(String value, String base, List<String> searchDirs) {
+        return resolvePathIn(value, base, searchDirs, WINDOWS);
+    }
+
+    /** {@link #resolvePath} in the Windows style when {@code win}. */
+    static String resolvePathIn(String value, String base, List<String> searchDirs, boolean win) {
         if (value.isEmpty() || value.equals("-") || value.equals("disabled") || value.equals("optional")) return value;
-        if (value.startsWith("/") || SCHEME.matcher(value).find()) return value;
-        String fromBase = normpath(base, value);
-        if (!DOT_RELATIVE.matcher(value).find() && !searchDirs.isEmpty() && !Files.exists(Paths.get(fromBase))) {
+        if (splitRoot(value, win) != null || SCHEME.matcher(value).find()) return value;
+        String fromBase = joinNormIn(base, value, win);
+        String plain = win ? value.replace('\\', '/') : value;
+        if (!DOT_RELATIVE.matcher(plain).find() && !searchDirs.isEmpty() && !Files.exists(Paths.get(fromBase))) {
             for (String dir : searchDirs) {
-                String candidate = normpath(dir, value);
+                String candidate = joinNormIn(dir, value, win);
                 if (Files.exists(Paths.get(candidate))) return candidate;
             }
         }
