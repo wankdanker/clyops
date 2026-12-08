@@ -78,7 +78,8 @@ clyops tool, `--map` and `--auto` go through its schema instead, the way
 - `--env NAME=TEMPLATE` sets an environment variable for the tool.
 
 Nothing is mapped unless you ask for it. Without `--map` or `--auto`, the tool is never asked for
-its schema. With them, it's asked once per distinct command.
+its schema. With them, it's asked once (a dispatcher is asked with its command words), and the
+command words that follow pick the command in the schema, skipping any options the tool declares.
 
 Through the schema, an empty value leaves the option out so the tool's default applies, values are
 checked against the option's validation rule before anything runs, positional arguments go in
@@ -112,7 +113,8 @@ record failed.
 ```
 
 A tool that declares a `result` role (spec section 14) gets it on descriptor 3, and what it writes
-lands in `result`. `key` identifies what ran (the command and environment), not where the record
+lands in `result`. The schema is only read with `--map` or `--auto`, so `result` is only captured
+with one of them. `key` identifies what ran (the command and environment), not where the record
 sat in the file. So `--resume` still works after the file is edited: records that already succeeded
 are skipped, and changed, new and failed ones run again.
 

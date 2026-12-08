@@ -48,31 +48,49 @@ pub fn input_keys(item: &Value) -> Vec<String> {
     out
 }
 
-/// Expand `schema` to the tool `words` select. `words` are the words after the
-/// program: for a program with commands, the first run of them that follows
-/// the command tree from the top down to a command without commands.
+/// Expand `schema` to the tool `words` select: for a program with commands,
+/// the words (after the program) are followed through its command tree, past
+/// options and their values (global options may come before a command), down
+/// to a command without commands.
 pub fn select(schema: &Value, words: &[String]) -> Result<Tool, String> {
-    let has_commands = |s: &Value| s["commands"].as_array().is_some_and(|c| !c.is_empty());
-    if !has_commands(schema) {
-        return Ok(flatten(&[schema]));
-    }
-    'start: for start in 0..words.len() {
-        let mut chain = vec![schema];
-        for word in &words[start..] {
-            let node = *chain.last().unwrap();
-            match node["commands"].as_array().and_then(|c| c.iter().find(|c| c["name"] == word.as_str())) {
-                Some(child) => {
-                    chain.push(child);
-                    if !has_commands(child) {
-                        return Ok(flatten(&chain));
-                    }
-                }
-                None => continue 'start,
-            }
+    let commands = |s: &Value| s["commands"].as_array().cloned().unwrap_or_default();
+    let names =
+        |s: &Value| commands(s).iter().filter_map(|c| c["name"].as_str().map(str::to_string)).collect::<Vec<_>>().join(", ");
+    let mut chain = vec![schema];
+    let mut rest = words.iter();
+    while !commands(chain[chain.len() - 1]).is_empty() {
+        let node = chain[chain.len() - 1];
+        let Some(word) = rest.next() else {
+            return Err(format!("the command words name none of its commands ({})", names(node)));
+        };
+        if word == "--" {
+            return Err(format!("the command words name none of its commands ({})", names(node)));
         }
+        if word.starts_with('-') {
+            if takes_value(&chain, word) {
+                rest.next();
+            }
+            continue;
+        }
+        let Some(child) = node["commands"].as_array().and_then(|c| c.iter().find(|c| c["name"] == word.as_str())) else {
+            return Err(format!("'{word}' is none of its commands ({})", names(node)));
+        };
+        chain.push(child);
     }
-    let names: Vec<&str> = schema["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
-    Err(format!("the command words name none of its commands ({})", names.join(", ")))
+    Ok(flatten(&chain))
+}
+
+/// Whether option word `word` (`--name`, `-n`) takes the next word as its value.
+fn takes_value(chain: &[&Value], word: &str) -> bool {
+    let matches = |o: &Value| match word.strip_prefix("--") {
+        Some(long) => !long.contains('=') && o["name"] == long,
+        None => word.chars().count() == 2 && o["shortName"] == word[1..],
+    };
+    chain
+        .iter()
+        .flat_map(|s| s["options"].as_array().into_iter().flatten())
+        .find(|o| matches(o))
+        .is_some_and(|o| o["isFlag"] != true)
 }
 
 fn flatten(chain: &[&Value]) -> Tool {
@@ -86,7 +104,14 @@ fn flatten(chain: &[&Value]) -> Tool {
             }
         }
     }
-    Tool { options: chain.iter().rev().flat_map(|s| list(s, "options")).collect(), arguments: list(leaf, "arguments"), roles }
+    // Nearest first; a command's option shadows an ancestor's of the same name (1.7).
+    let mut options: Vec<Value> = Vec::new();
+    for option in chain.iter().rev().flat_map(|s| list(s, "options")) {
+        if !options.iter().any(|o| o["name"] == option["name"]) {
+            options.push(option);
+        }
+    }
+    Tool { options, arguments: list(leaf, "arguments"), roles }
 }
 
 /// A command line built from input.
@@ -121,11 +146,10 @@ fn is_json_rule(rule: &str) -> bool {
     rule == "json" || rule.starts_with("json:")
 }
 
-/// Rules checked before anything runs: everything but paths (an earlier record
-/// may create the file) and `json:SCHEMA` (its schema may be a file the tool
-/// reads relative to itself).
+/// Rules checked before anything runs: everything but paths, since an earlier
+/// record may create the file. `json:SCHEMA` values are checked as JSON.
 fn checked(rule: &str) -> bool {
-    !(rule.is_empty() || rule == "path" || rule.starts_with("file:") || rule.starts_with("dir:") || rule.starts_with("json:"))
+    !(rule.is_empty() || rule == "path" || rule.starts_with("file:") || rule.starts_with("dir:"))
 }
 
 fn text(value: &Value) -> String {
@@ -304,15 +328,21 @@ mod tests {
     fn selects_commands() {
         let schema = json!({
             "options": [{"name": "verbose", "variableName": "VERBOSE", "isFlag": true}],
-            "commands": [{"name": "db", "options": [{"name": "url"}], "commands": [
-                {"name": "migrate", "options": [{"name": "steps"}], "arguments": [], "roles": [{"name": "result", "direction": "out"}]}
+            "commands": [{"name": "db", "options": [{"name": "url", "isFlag": false}], "commands": [
+                {"name": "migrate", "options": [{"name": "steps"}, {"name": "verbose", "isFlag": true, "description": "migrate's"}], "arguments": [], "roles": [{"name": "result", "direction": "out"}]}
             ]}]
         });
         let words = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let t = select(&schema, &words(&["tasks", "db", "migrate"])).unwrap();
+        let t = select(&schema, &words(&["db", "migrate", "x"])).unwrap();
         let names: Vec<&str> = t.options.iter().map(|o| o["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["steps", "url", "verbose"]);
+        // migrate's own --verbose shadows the program's.
+        assert_eq!(names, ["steps", "verbose", "url"]);
+        assert_eq!(t.options[1]["description"], "migrate's");
         assert!(t.writes_role("result"));
-        assert!(select(&schema, &words(&["db"])).unwrap_err().contains("(db)"));
+        // Global options, with or without values, may come before a command.
+        assert!(select(&schema, &words(&["--verbose", "db", "--url", "migrate", "migrate"])).is_ok());
+        assert!(select(&schema, &words(&["--url=x", "db", "migrate"])).is_ok());
+        assert_eq!(select(&schema, &words(&["db"])).unwrap_err(), "the command words name none of its commands (migrate)");
+        assert_eq!(select(&schema, &words(&["dbx"])).unwrap_err(), "'dbx' is none of its commands (db)");
     }
 }

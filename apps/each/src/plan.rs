@@ -1,6 +1,6 @@
 //! Filling in and mapping every record before anything runs.
 
-use crate::argv::{self, Tool};
+use crate::argv;
 use crate::records::Record;
 use crate::template::{text, Context, Filled, Template};
 use crate::Target;
@@ -60,11 +60,11 @@ pub fn plan_all(spec: &Spec, records: &[Record], target: &dyn Target) -> Result<
         return Err(errors);
     }
 
-    let mut tools: HashMap<Vec<String>, Result<Tool, String>> = HashMap::new();
+    let mut probes: Probes = HashMap::new();
     let mut plans = Vec::new();
     for (i, record) in records.iter().enumerate() {
         let number = i + 1;
-        match plan_one(spec, record, number, target, &mut tools) {
+        match plan_one(spec, record, number, target, &mut probes) {
             Ok(plan) => plans.push(plan),
             Err(Problem::Record(list)) => errors.extend(list.into_iter().map(|e| format!("#{number}: {e}"))),
             Err(Problem::Tool(e)) => {
@@ -88,13 +88,7 @@ enum Problem {
     Tool(String),
 }
 
-fn plan_one(
-    spec: &Spec,
-    record: &Record,
-    number: usize,
-    target: &dyn Target,
-    tools: &mut HashMap<Vec<String>, Result<Tool, String>>,
-) -> Result<Plan, Problem> {
+fn plan_one(spec: &Spec, record: &Record, number: usize, target: &dyn Target, probes: &mut Probes) -> Result<Plan, Problem> {
     let ctx = Context { number, file: &spec.file };
     let one = |e: String| Problem::Record(vec![e]);
     let mut words = Vec::new();
@@ -127,26 +121,16 @@ fn plan_one(
     let mut secret_env = BTreeMap::new();
     let mut result_role = false;
     if spec.auto || !spec.maps.is_empty() {
-        // Probed once per program and the words before the first option.
-        let probe: Vec<String> = args.iter().take_while(|a| !a.starts_with('-')).cloned().collect();
-        let key: Vec<String> = std::iter::once(program.clone()).chain(probe.iter().cloned()).collect();
-        let tool = tools
-            .entry(key)
-            .or_insert_with(|| {
-                let label =
-                    std::iter::once(words[0].as_str()).chain(probe.iter().map(String::as_str)).collect::<Vec<_>>().join(" ");
-                let tool = target.schema(&program, &probe).and_then(|schema| argv::select(&schema, &probe));
-                let tool = tool.map_err(|e| format!("{label}: {e}"))?;
-                let inputs = tool.inputs();
-                for (key, _) in &spec.maps {
-                    if !inputs.iter().any(|(_, keys)| keys.contains(key)) {
-                        return Err(format!("{label}: --map {key} matches no option or argument"));
-                    }
-                }
-                Ok(tool)
-            })
-            .clone()
-            .map_err(Problem::Tool)?;
+        // The command as typed, for messages: the words before the first option.
+        let label = words.iter().take_while(|w| !w.starts_with('-')).cloned().collect::<Vec<_>>().join(" ");
+        let (schema, used) = schema_for(target, &program, &args, probes).map_err(|e| Problem::Tool(format!("{label}: {e}")))?;
+        let tool = argv::select(&schema, &args[used..]).map_err(|e| Problem::Tool(format!("{label}: {e}")))?;
+        let inputs = tool.inputs();
+        for (key, _) in &spec.maps {
+            if !inputs.iter().any(|(_, keys)| keys.contains(key)) {
+                return Err(Problem::Tool(format!("{label}: --map {key} matches no option or argument")));
+            }
+        }
 
         let mut input = Map::new();
         let mut errors = Vec::new();
@@ -186,6 +170,31 @@ fn plan_one(
 
     let key = fnv(&shown, &env);
     Ok(Plan { number, program, args, shown, env, secret_env, result_role, key })
+}
+
+/// Schemas asked for, by program and words; failures are kept too, so a
+/// program that doesn't answer isn't asked again for every record.
+type Probes = HashMap<Vec<String>, Result<Value, String>>;
+
+/// The schema for running `program args...`, and how many of `args` were given
+/// to the probe. A tool is asked once, without arguments (`program
+/// --help-json-schema`). A dispatcher answers only for its commands, so it is
+/// asked with its leading words, one more at a time, until one answers.
+fn schema_for(target: &dyn Target, program: &str, args: &[String], probes: &mut Probes) -> Result<(Value, usize), String> {
+    let dispatcher = target.is_dispatcher(program);
+    let words = if dispatcher { args.iter().take_while(|a| !a.starts_with('-')).count() } else { 0 };
+    let mut first_error = None;
+    for used in usize::from(dispatcher)..=words {
+        let key: Vec<String> = std::iter::once(program.to_string()).chain(args[..used].iter().cloned()).collect();
+        let answer = probes.entry(key).or_insert_with(|| target.schema(program, &args[..used])).clone();
+        match answer {
+            Ok(schema) => return Ok((schema, used)),
+            Err(e) => {
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    Err(first_error.unwrap_or_else(|| "no command words to ask for a schema".into()))
 }
 
 /// 64-bit FNV-1a over the command words and `NAME=VALUE` env entries, each

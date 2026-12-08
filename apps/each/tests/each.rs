@@ -16,6 +16,7 @@ const SCHEMA: &str = r#"{"clyops": 1, "script": "tool", "description": "A test t
              {"name": "tag", "variableName": "TAG", "isFlag": false, "isArray": true, "choices": [], "validation": ""},
              {"name": "level", "variableName": "LEVEL", "isFlag": false, "isArray": false, "choices": ["a", "b"], "validation": "choice:a,b"},
              {"name": "token", "variableName": "TOOL_TOKEN", "isFlag": false, "isArray": false, "choices": [], "validation": "", "secret": true},
+             {"name": "payload", "variableName": "PAYLOAD", "isFlag": false, "isArray": false, "choices": [], "validation": "json:{\"type\": \"object\"}"},
              {"name": "help", "variableName": "HELP", "isFlag": true, "isArray": false, "choices": [], "validation": ""}],
  "roles": [{"name": "result", "direction": "out", "description": "", "contentType": "application/json", "schema": null}]}"#;
 
@@ -202,4 +203,62 @@ fn own_schema_and_errors() {
     assert!(err(&o).contains("Missing the command to run"), "{}", err(&o));
     let o = d.run(&["l.csv", "--", "./does-not-exist"]);
     assert!(err(&o).contains("#1 failed: cannot run ./does-not-exist"), "{}", err(&o));
+}
+
+/// A fake clyops tool with commands: `cmdtool [--verbose] [--profile P] db migrate [--steps N]`.
+fn cmdtool(d: &Dir) {
+    let schema = r#"{"clyops": 1, "script": "cmdtool", "arguments": [],
+ "options": [{"name": "verbose", "shortName": "v", "variableName": "VERBOSE", "isFlag": true},
+             {"name": "profile", "shortName": "p", "variableName": "PROFILE", "isFlag": false}],
+ "commands": [{"name": "db", "options": [], "arguments": [], "commands": [
+   {"name": "migrate", "arguments": [], "commands": [],
+    "options": [{"name": "steps", "variableName": "STEPS", "isFlag": false, "isArray": false, "choices": [], "validation": "int"}]}]}]}"#;
+    let script = format!(
+        "#!/bin/sh\n# clyops-tool\ncase \" $* \" in *\" --help-json-schema \"*) echo \"probe $*\" >> {log}; cat <<'J'\n{schema}\nJ\nexit 0;; esac\necho \"cmdtool $*\"\n",
+        log = d.0.join("probes.log").display()
+    );
+    fs::write(d.0.join("cmdtool"), script).unwrap();
+    fs::set_permissions(d.0.join("cmdtool"), fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn review_fixes() {
+    let d = Dir::new("review");
+    cmdtool(&d);
+    d.write("list.csv", "file,steps,msg,payload\na.wav,1,hello world,{}\nb.wav,2,x,{}\nc.wav,3,y,{}\n");
+
+    // --dry-run keeps NAME= outside the quotes, so a shell still reads an assignment.
+    let o = d.run(&["list.csv", "--env", "MSG={{row.msg}}", "-n", "--", "./tool", "{{row.file}}"]);
+    assert!(out(&o).starts_with("#1 MSG='hello world' ./tool a.wav\n"), "{}", out(&o));
+
+    // A tool is asked for its schema once, however its words vary per record.
+    let o = d.run(&["list.csv", "--auto", "--skip", "payload", "-n", "--", "./tool", "{{row.file}}"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert_eq!(d.read("probes.log"), "probe\n");
+
+    // Global options, with values, before a command; the command's options are mapped.
+    fs::remove_file(d.0.join("probes.log")).unwrap();
+    let o =
+        d.run(&["list.csv", "--map", "steps={{row.steps}}", "-n", "--", "./cmdtool", "--verbose", "-p", "prod", "db", "migrate"]);
+    assert!(o.status.success(), "{}", err(&o));
+    assert!(out(&o).starts_with("#1 ./cmdtool --verbose -p prod db migrate --steps 1\n"), "{}", out(&o));
+    assert_eq!(d.read("probes.log"), "probe --help-json-schema\n");
+
+    // json:SCHEMA values are checked as JSON before anything runs.
+    d.write("bad.csv", "payload\nnot-json\n{}\n");
+    let o = d.run(&["bad.csv", "--map", "payload={{row.payload}}", "-n", "--", "./tool", "x"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(err(&o).contains("#1: --payload must be valid JSON"), "{}", err(&o));
+    assert!(!err(&o).contains("#2"), "{}", err(&o));
+
+    // Every bad CSV line is reported, and nothing runs.
+    d.write("short.csv", "a,b\n1\n2,3\n4\n\"q\"x,5\n");
+    let o = d.run(&["short.csv", "--", "./tool"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(err(&o).contains("short.csv: line 5: text after a closing quote"), "{}", err(&o));
+    d.write("short.csv", "a,b\n1\n2,3\n4\n");
+    let o = d.run(&["short.csv", "--", "./tool"]);
+    let e = err(&o);
+    assert!(e.contains("short.csv: line 2: 1 fields") && e.contains("short.csv: line 4: 1 fields"), "{e}");
+    assert_eq!(out(&o), "");
 }

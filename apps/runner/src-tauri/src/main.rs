@@ -15,6 +15,16 @@ use std::time::Duration;
 use tauri::{Emitter, Manager, State};
 use tokio::time::sleep;
 
+/// Deserializes a field that is present (even as null) to `Some`, so
+/// `Option<Option<T>>` tells a missing field from an explicit null.
+fn present<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(d).map(Some)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct ScriptInfo {
     name: String,
@@ -72,8 +82,13 @@ struct ScriptOption {
     #[serde(rename = "variableName")]
     variable_name: String,
     /// The environment variable it reads (spec section 8); null for arrays and help.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    env: Option<String>,
+    /// Absent stays absent and an explicit null stays null when sent back.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    env: Option<Option<String>>,
     description: String,
     default: String,
     group: String,

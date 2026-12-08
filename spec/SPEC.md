@@ -1129,8 +1129,10 @@ format is `--format` or, by default, its extension: `csv`, `tsv`, `json` or
 
 * `csv`: RFC 4180. The first line names the fields; a leading UTF-8 BOM is
   dropped; quoted fields may hold commas, quotes (`""`) and newlines; a line
-  ending is `\n` or `\r\n`; blank lines are skipped. A record with more or
-  fewer fields than the header is an error. Every value is a string.
+  ending is `\n` or `\r\n`; blank lines are skipped. A header naming a field
+  twice, text after a closing quote and a record with more or fewer fields
+  than the header are errors, all reported, with their line numbers. Every
+  value is a string.
 * `tsv`: the same with tabs and no quoting.
 * `json`: an array of objects.
 * `jsonl`: one object per non-blank line.
@@ -1171,13 +1173,17 @@ its schema (section 8), as section 13 turns JSON input into a command line:
   tool.
 
 Nothing is mapped unless asked: without `--map` or `--auto` the tool's schema
-is not read. With them, the schema comes from running the command words up to
-the first one starting with `-`, followed by `--help-json-schema` (once per
-distinct list of words; a dispatcher only probes programs it detects as clyops
-tools, section 12). When the schema has commands (1.7), the tool is the command
-reached by the first run of those words after the program that follows the
-command tree from its top down to a command without commands, expanded as in
-section 13. A `--map` key that matches no input is an error. The mapped
+is not read. With them, the program is asked once for its schema
+(`PROGRAM --help-json-schema`, with no other arguments, whatever the record).
+A program that is a dispatcher (section 12) is asked with its leading command
+words instead (those before the first word starting with `-`), one more word at
+a time, until one answers; a dispatcher running `--each` only probes programs
+it detects as clyops tools. When the schema has commands (1.7), the tool is the
+command the remaining words reach, following the command tree from its top
+down to a command without commands, expanded as in section 13: options the
+schema declares (with their values) may come before a command word, and a word
+that names no command is an error. A `--map` key that matches no input is an
+error. The mapped
 input is placed after the command words: positionals first (with `--` before
 them when one starts with `-`), then options in schema order. Secret options
 (1.5) are passed in the environment under their variable names, and command
@@ -1185,7 +1191,8 @@ lines shown or reported have their values replaced by `***`.
 
 **Checking first.** Every record is filled in and mapped before any record
 runs. Errors (a template, a field count, a flag value that isn't a boolean
-word, a value failing its option's or argument's validation rule (section 5),
+word, a value failing its option's or argument's validation rule (section 5,
+`json:SCHEMA` included),
 an argument given after a missing one) are reported for every record, at most
 20 lines followed by `… and N more`, and nothing runs; exit 1. Path rules
 (`path`, `file:*`, `dir:*`) are not checked here, since an earlier record may
@@ -1202,6 +1209,8 @@ record's output is captured and written to the caller's stdout and stderr
 when the record ends, so records' output never interleaves. A tool whose
 schema declares an `out` role `result` (section 14) gets it on descriptor 3
 (`CLYOPS_FDS=result:3`, Unix only), and what it writes goes in the report.
+Since the schema is only read with `--map` or `--auto`, the result is only
+captured with one of them.
 
 A record **fails** when its tool can't start or exits non-zero. By default the
 others still run; with `--fail-fast` no record starts after one fails. While

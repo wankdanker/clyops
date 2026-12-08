@@ -37,6 +37,27 @@ pub trait Target {
     fn schema(&self, program: &str, words: &[String]) -> Result<serde_json::Value, String> {
         probe_schema(program, words)
     }
+
+    /// Whether `program` is a dispatcher, which answers `--help-json-schema`
+    /// only for its commands: its first line is a shebang running
+    /// clyops-dispatch.
+    fn is_dispatcher(&self, program: &str) -> bool {
+        find_program(program).is_some_and(|path| {
+            let mut head = [0u8; 256];
+            let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+            let first = head[..n].split(|b| *b == b'\n').next().unwrap_or_default();
+            first.starts_with(b"#!") && first.windows(15).any(|w| w == b"clyops-dispatch")
+        })
+    }
+}
+
+/// `program` as a path: as given when it names a directory, else found on `PATH`.
+fn find_program(program: &str) -> Option<std::path::PathBuf> {
+    let path = std::path::Path::new(program);
+    if path.components().count() > 1 {
+        return Some(path.to_path_buf());
+    }
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|dir| dir.join(program)).find(|p| p.is_file())
 }
 
 /// The standalone program: the first word is the program, found on `PATH`.
@@ -86,6 +107,16 @@ pub fn probe_schema(program: &str, words: &[String]) -> Result<serde_json::Value
     }
 }
 
+/// Print errors, at most [`MAX_ERRORS`] of them, then how many more there were.
+fn report_errors(errors: &[String]) {
+    for e in errors.iter().take(MAX_ERRORS) {
+        clyops::error(e);
+    }
+    if errors.len() > MAX_ERRORS {
+        clyops::error(&format!("… and {} more", errors.len() - MAX_ERRORS));
+    }
+}
+
 /// The command line `prog` (`clyops-each`, or `mytool --each`) accepts.
 #[rustfmt::skip]
 pub fn cli(prog: &str) -> Cli {
@@ -130,7 +161,13 @@ pub fn main(prog: &str, args: &[String], target: &dyn Target) -> i32 {
         std::fs::read_to_string(&file)
     }
     .unwrap_or_else(|e| clyops::die(1, &format!("Cannot read {file}: {e}")));
-    let records = records::parse(&text, format).unwrap_or_else(|e| clyops::die(1, &format!("{file}: {e}")));
+    let records = match records::parse(&text, format) {
+        Ok(records) => records,
+        Err(errors) => {
+            report_errors(&errors.iter().map(|e| format!("{file}: {e}")).collect::<Vec<_>>());
+            return 1;
+        }
+    };
 
     let die_on = |r: Result<template::Template, String>| r.unwrap_or_else(|e| clyops::die(1, &e));
     let command: Vec<template::Template> =
@@ -153,20 +190,17 @@ pub fn main(prog: &str, args: &[String], target: &dyn Target) -> i32 {
     let plans = match plan::plan_all(&spec, &records, target) {
         Ok(plans) => plans,
         Err(errors) => {
-            for e in errors.iter().take(MAX_ERRORS) {
-                clyops::error(e);
-            }
-            if errors.len() > MAX_ERRORS {
-                clyops::error(&format!("… and {} more", errors.len() - MAX_ERRORS));
-            }
+            report_errors(&errors);
             return 1;
         }
     };
 
     if values.bool("CLYOPS_EACH_DRY_RUN") {
         for p in &plans {
-            let words = p.env.iter().map(|(k, v)| format!("{k}={v}")).chain(p.shown.iter().cloned());
-            println!("#{} {}", p.number, words.map(|w| plan::quote(&w)).collect::<Vec<_>>().join(" "));
+            // NAME=VALUE stays an assignment for the shell only with NAME= unquoted.
+            let env = p.env.iter().map(|(k, v)| format!("{k}={}", plan::quote(v)));
+            let words = env.chain(p.shown.iter().map(|w| plan::quote(w)));
+            println!("#{} {}", p.number, words.collect::<Vec<_>>().join(" "));
         }
         return 0;
     }
