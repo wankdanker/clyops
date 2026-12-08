@@ -120,6 +120,11 @@
             "minLength": 1,
             "description": "Value key and environment variable name."
           },
+          "env": {
+            "type": ["string", "null"],
+            "minLength": 1,
+            "description": "Environment variable the option reads: variableName, or null for array options and help."
+          },
           "description": {
             "type": "string"
           },
@@ -481,6 +486,11 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "Value key and environment variable name."
+              },
+              "env": {
+                "type": ["string", "null"],
+                "minLength": 1,
+                "description": "Environment variable the option reads: variableName, or null for array options and help."
               },
               "description": {
                 "type": "string"

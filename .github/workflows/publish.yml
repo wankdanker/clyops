@@ -92,6 +92,10 @@ jobs:
         working-directory: packages/rust
         run: cargo publish
       # Depends on the clyops crate just published; cargo publish waits for the index.
+      - name: clyops-each
+        working-directory: apps/each
+        run: cargo publish --locked
+      # Depends on clyops and clyops-each.
       - name: clyops-dispatch
         working-directory: apps/dispatch
         run: cargo publish --locked

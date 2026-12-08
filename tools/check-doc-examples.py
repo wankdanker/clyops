@@ -24,6 +24,29 @@ def run(args, cwd=ROOT, env=None):
         raise
 
 
+def rust_library():
+    """Build the Rust crate and return its rlib and the directories holding its dependencies.
+
+    Cargo reports where it put each library, since the layout of `target/` changes
+    between versions (Cargo 1.100 no longer has `target/debug/deps`).
+    """
+    out = run(["cargo", "build", "--locked", "--message-format=json", "--manifest-path", ROOT / "packages/rust/Cargo.toml"])
+    clyops, dirs = None, []
+    for line in out.splitlines():
+        message = json.loads(line)
+        if message.get("reason") != "compiler-artifact" or "lib" not in message["target"]["kind"]:
+            continue
+        for name in message["filenames"]:
+            if not name.endswith(".rlib"):
+                continue
+            if message["target"]["name"] == "clyops":
+                clyops = name
+            elif os.path.dirname(name) not in dirs:
+                dirs.append(os.path.dirname(name))
+    assert clyops, "cargo built no clyops rlib"
+    return clyops, dirs
+
+
 def exercise(command, env, cwd=ROOT):
     good = subprocess.run(command + ["--name", "Ada", "--count", "2", "--verbose"], check=False, cwd=cwd, env=env, capture_output=True, text=True)
     assert good.returncode == 0 and good.stdout.strip() == "Ada 2 true", (command, good.stdout, good.stderr)
@@ -101,8 +124,9 @@ def main():
             assert files.extractfile("sig/clyops.rbs").read() == (ROOT / "packages/ruby/sig/clyops.rbs").read_bytes()
         print("Ruby gem includes validated RBS signatures.")
         exercise(["bash", str(EXAMPLES / "quickstart.sh")], env)
-        run(["cargo", "build", "--locked", "--manifest-path", ROOT / "packages/rust/Cargo.toml"])
-        run(["rustc", "--edition=2021", EXAMPLES / "quickstart.rs", "--extern", "clyops=" + str(ROOT / "packages/rust/target/debug/libclyops.rlib"), "-L", "dependency=" + str(ROOT / "packages/rust/target/debug/deps"), "-o", scratch / "rust-demo"])
+        clyops_rlib, dependency_dirs = rust_library()
+        run(["rustc", "--edition=2021", EXAMPLES / "quickstart.rs", "--extern", "clyops=" + clyops_rlib,
+             *[arg for d in dependency_dirs for arg in ("-L", "dependency=" + d)], "-o", scratch / "rust-demo"])
         exercise([str(scratch / "rust-demo")], env)
         run(["go", "build", "-o", scratch / "go-demo", EXAMPLES / "quickstart.go"], cwd=ROOT / "packages/go")
         exercise([str(scratch / "go-demo")], env)

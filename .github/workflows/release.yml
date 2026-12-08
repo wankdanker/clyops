@@ -24,6 +24,7 @@ on:
       - "apps/runner/src-tauri/Cargo.toml"
       - "apps/runner/src-tauri/icons/**"
       - "apps/dispatch/Cargo.toml"
+      - "apps/each/Cargo.toml"
   workflow_dispatch:
 
 permissions:
@@ -135,29 +136,36 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      # clyops-each ships next to the dispatcher (which also offers it as --each).
       - name: Build
-        working-directory: apps/dispatch
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            cargo build --release --locked --target aarch64-apple-darwin
-            cargo build --release --locked --target x86_64-apple-darwin
-            mkdir -p target/release
-            lipo -create target/aarch64-apple-darwin/release/clyops-dispatch \
-              target/x86_64-apple-darwin/release/clyops-dispatch -output target/release/clyops-dispatch
-            lipo -info target/release/clyops-dispatch
-          else
-            cargo build --release --locked
-          fi
+          for app in each dispatch; do
+            (
+              cd "apps/$app"
+              bin="clyops-$app"
+              if [ "$RUNNER_OS" = macOS ]; then
+                cargo build --release --locked --target aarch64-apple-darwin
+                cargo build --release --locked --target x86_64-apple-darwin
+                mkdir -p target/release
+                lipo -create "target/aarch64-apple-darwin/release/$bin" \
+                  "target/x86_64-apple-darwin/release/$bin" -output "target/release/$bin"
+                lipo -info "target/release/$bin"
+              else
+                cargo build --release --locked
+              fi
+            )
+          done
       - name: Package
         run: |
           name="clyops-dispatch-$VERSION-${{ matrix.platform }}"
           mkdir -p "out/$name"
           cp LICENSE apps/dispatch/README.md "out/$name/"
+          cp apps/each/README.md "out/$name/README-each.md"
           if [ "$RUNNER_OS" = Windows ]; then
-            cp apps/dispatch/target/release/clyops-dispatch.exe "out/$name/"
+            cp apps/dispatch/target/release/clyops-dispatch.exe apps/each/target/release/clyops-each.exe "out/$name/"
             (cd out && 7z a "$name.zip" "$name" > /dev/null)
           else
-            cp apps/dispatch/target/release/clyops-dispatch "out/$name/"
+            cp apps/dispatch/target/release/clyops-dispatch apps/each/target/release/clyops-each "out/$name/"
             tar -czf "out/$name.tar.gz" -C out "$name"
           fi
           ls -l out

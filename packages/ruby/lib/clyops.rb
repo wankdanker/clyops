@@ -1299,7 +1299,8 @@ module Clyops
             "schema" => Clyops.rule_schema(a.rule, @root, a.name), "dynamic" => !a.completer.nil? }
         end,
         "options" => @options.map do |o|
-          { "name" => o.long, "shortName" => o.short, "variableName" => o.var, "description" => o.description,
+          { "name" => o.long, "shortName" => o.short, "variableName" => o.var,
+            "env" => o.kind == "array" || o.long == "help" ? nil : o.var, "description" => o.description,
             "default" => o.kind == "flag" ? "false" : o.default, "group" => o.group, "type" => type_of.(o),
             "isFlag" => o.kind == "flag", "isArray" => o.kind == "array", "required" => o.required,
             "validation" => o.rule, "choices" => o.rule.start_with?("choice:") ? o.rule[7..].split(",", -1) : [],

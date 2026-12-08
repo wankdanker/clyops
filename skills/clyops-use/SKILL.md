@@ -43,7 +43,7 @@ This prints JSON with `"clyops": 1`. What to read:
 | --- | --- |
 | `description` | Confirm this is the right tool |
 | `arguments[]` | Positional order; `required`, `isVariadic` (takes the rest), `default` |
-| `options[]` | `name` (`--name`), `shortName`, `type`, `choices`, `validation` (e.g. `int:1-10`), `isFlag`, `isArray` (repeat the option), `required`, `default`, `secret`, `variableName` |
+| `options[]` | `name` (`--name`), `shortName`, `type`, `choices`, `validation` (e.g. `int:1-10`), `isFlag`, `isArray` (repeat the option), `required`, `default`, `secret`, `env` (the environment variable it reads; `null` for array options) |
 | `effects` | What running it does (see step 3) |
 | `constraints` | `exclusive` (at most one), `requires` (first needs the rest), `oneOf` (at least one) |
 | `config` | The config file option and its line prefixes, or `null` (top level only) |
@@ -83,12 +83,20 @@ first, show it, then run for real once confirmed.
   means stdin/stdout.
 - **Secrets** (`"secret": true`): **never put them on the command line**, where
   other users can see them in `ps`. Set the environment variable named by
-  `variableName` instead: `TOKEN="$TOKEN" upload.sh file.json --url …`. Never
+  `env` instead: `TOKEN="$TOKEN" upload.sh file.json --url …`. Never
   echo or log a secret.
 - **Defaults also come from the environment and config files.** Precedence is
-  command line > config file > environment variable (named by `variableName`) >
+  command line > config file > environment variable (named by `env`) >
   default. A "required" option may already be satisfied by the environment. If
   a value matters, pass it explicitly.
+
+- **Many runs from a list**: to run a tool once per row of a CSV, TSV, JSON or
+  JSONL file, use `clyops-each FILE [OPTIONS] -- COMMAND…` (or `NAME --each …`
+  on a dispatcher) instead of a shell loop. `{{row.FIELD}}` in command words
+  fills them per record, and `--map KEY='{{row.FIELD}}'` or `--auto` maps
+  fields to options through the schema. Run it with `--dry-run` first: it checks
+  every record and prints the command lines without running anything. Add
+  `--report FILE`, so a later run with `--resume` reruns only what failed.
 
 ## 5. Handle input and output
 
@@ -130,7 +138,7 @@ transcode
 upload
 
 $ ex upload --help-json-schema
-# effects: ["network", "destructive"]; option token: secret, variableName TOKEN;
+# effects: ["network", "destructive"]; option token: secret, env TOKEN;
 # option execute: flag. So preview first, and pass the token through the environment.
 
 $ TOKEN="$TOKEN" ex upload examples/data/service.json --url https://example.com/up

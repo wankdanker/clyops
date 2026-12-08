@@ -254,6 +254,10 @@ function inputKeys(item) {
   const variable = "variableName" in item ? item.variableName : item.name;
   return [.../* @__PURE__ */ new Set([inputKey(item.name), item.name, variable.toLowerCase()])].filter(Boolean);
 }
+function optionEnv(option) {
+  if (option.env !== void 0) return option.env;
+  return option.isArray || option.name === "help" ? null : option.variableName;
+}
 function isBareFlag(option) {
   const choices = [...option.choices].sort().join(",");
   return option.isFlag && choices !== "false,true";
@@ -317,7 +321,7 @@ function toArgv(schema, input, opts = {}) {
       continue;
     }
     if (opts.secretEnv && option.secret && !option.isArray) {
-      out.env[option.variableName] = text(found.value, isPathValued(option.validation, option.type), `--${option.name}`, option.validation);
+      out.env[optionEnv(option) ?? option.variableName] = text(found.value, isPathValued(option.validation, option.type), `--${option.name}`, option.validation);
       continue;
     }
     for (const item of Array.isArray(found.value) && !oneJsonValue(option.validation, option.isArray) ? found.value : [found.value]) {

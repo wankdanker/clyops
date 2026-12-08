@@ -28,6 +28,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
+/// The `--each` line in help and completion (spec section 16).
+const EACH_HELP: &str = "Run a command for each record of a file (--each --help)";
 /// How long a tool may take to answer --help-json-schema or --bash-completion.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Tools probed at the same time while building a listing.
@@ -366,6 +368,7 @@ fn usage(d: &Dispatcher, dir: &Path, path: &[String]) -> String {
     let global = [
         ("-h, --help", "Show this help message and exit"),
         ("    --completion=<value>", "Print a completion script for bash, zsh or fish"),
+        ("    --each", EACH_HELP),
     ];
     let longest = entries.iter().map(|e| e.name().chars().count()).chain(global.iter().map(|g| g.0.len())).max().unwrap_or(0);
     let indent = (longest + 4).clamp(32, 50);
@@ -469,7 +472,36 @@ fn completion_data(d: &Dispatcher, words: &[String]) -> String {
     }
     out.push_str("opt\t--help\t-h\tflag\tnone\t-\tShow this help message and exit\n");
     out.push_str("opt\t--completion\t-\tvalue\tchoice\tbash,zsh,fish\tPrint a completion script for bash, zsh or fish\n");
+    out.push_str(&format!("opt\t--each\t-\tflag\tnone\t-\t{EACH_HELP}\n"));
     out
+}
+
+/// Completion after a leading `--each`: clyops-each's own records.
+fn each_completion_data(d: &Dispatcher, words: &[String]) -> String {
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let data = clyops_each::cli(&format!("{} --each", d.prog)).completion_data_for(&words);
+    let body = data.split_once('\n').map(|(_, body)| body).unwrap_or("");
+    format!("#clyops-completion 1\nskip\t1\n{body}")
+}
+
+/// `--each`: command words are followed through the tree like running them.
+struct EachTarget<'a>(&'a Dispatcher);
+
+impl clyops_each::Target for EachTarget<'_> {
+    fn resolve(&self, words: &[String]) -> Result<(String, Vec<String>), String> {
+        match self.0.walk(words) {
+            (_, path, Some(command)) => Ok((command.to_string_lossy().into_owned(), words[path.len()..].to_vec())),
+            _ => Err(format!("'{}' is not a command of {}", words.join(" "), self.0.prog)),
+        }
+    }
+
+    fn schema(&self, program: &str, words: &[String]) -> Result<serde_json::Value, String> {
+        // Only programs detected as clyops tools are probed (spec section 12).
+        if classify(Path::new(program)) == Kind::Other {
+            return Err("not detected as a clyops tool, so --map and --auto can't read its schema".into());
+        }
+        clyops_each::probe_schema(program, words)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -536,8 +568,16 @@ fn dispatch(d: Dispatcher, args: &[OsString]) -> ! {
     match words.first().map(String::as_str) {
         Some("--bash-completion") => {
             let rest = if words.get(1).map(String::as_str) == Some("--") { &words[2..] } else { &words[1..] };
-            print!("{}", completion_data(&d, rest));
+            if rest.first().map(String::as_str) == Some("--each") {
+                print!("{}", each_completion_data(&d, &rest[1..]));
+            } else {
+                print!("{}", completion_data(&d, rest));
+            }
             std::process::exit(0)
+        }
+        Some("--each") => {
+            let prog = format!("{} --each", d.prog);
+            std::process::exit(clyops_each::main(&prog, &words[1..], &EachTarget(&d)))
         }
         Some("--completion") => {
             let shell = words.get(1).map(String::as_str).unwrap_or("");

@@ -161,6 +161,7 @@ Global:
       "name": "host",
       "shortName": "H",
       "variableName": "HOST",
+      "env": "HOST",
       "description": "Server",
       "default": "localhost",
       "group": "Network",
@@ -176,6 +177,7 @@ Global:
       "name": "port",
       "shortName": "p",
       "variableName": "PORT",
+      "env": "PORT",
       "description": "Port",
       "default": "22",
       "group": "Network",
@@ -191,6 +193,7 @@ Global:
       "name": "verbose",
       "shortName": "v",
       "variableName": "VERBOSE",
+      "env": "VERBOSE",
       "description": "Chatty",
       "default": "false",
       "group": "Options",
@@ -206,6 +209,7 @@ Global:
       "name": "config",
       "shortName": "c",
       "variableName": "CONFIG",
+      "env": "CONFIG",
       "description": "Config file",
       "default": "",
       "group": "Config",
@@ -221,6 +225,7 @@ Global:
       "name": "help",
       "shortName": "h",
       "variableName": "HELP",
+      "env": null,
       "description": "Show this help message and exit",
       "default": "false",
       "group": "Global",
@@ -325,6 +330,15 @@ each described and typed by the program's own schema, with arguments validated b
 runs. Declared effects become the MCP annotations clients use to decide when to ask before running a
 tool.
 
+## clyops-each
+
+[apps/each](apps/each) runs a tool once per record of a CSV, TSV, JSON or JSONL file:
+`clyops-each list.csv --map url='{{row.url}}' -P 4 -- mytool render`, or `mytool --each ...` from
+any dispatcher. `{{row.FIELD}}` templates fill in command words and environment variables, so the
+subcommand can come from the record too. `--map` and `--auto` pass fields to the tool's options
+through its schema. Every record is checked before any runs, and a JSON-lines report makes
+`--resume` rerun only what failed or changed.
+
 ## clyops-doc
 
 [apps/doc](apps/doc) turns any tool's `--help-json-schema` into documentation:
@@ -384,6 +398,7 @@ apps/
   mcp/                    clyops-mcp: a directory of tools as MCP tools for AI agents (npm: clyops-mcp)
   doc/                    clyops-doc: man pages, Markdown and HTML from --help-json-schema (npm: clyops-doc)
   dispatch/               clyops-dispatch: a directory of tools as one command with subcommands
+  each/                   clyops-each: run a tool once per record of a CSV, TSV, JSON or JSONL file
   web/                    static SvelteKit REST API runner, packaged with clyops-api
   runner/                 desktop UI for clyops tools (Tauri + React)
 tools/

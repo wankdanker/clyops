@@ -317,3 +317,55 @@ fn root_mode_errors() {
     let out = run_root(&t, &["--root", "/nonexistent-dir"]);
     assert!(stderr(&out).contains("--root /nonexistent-dir") && out.status.code() == Some(1));
 }
+
+#[test]
+fn each_runs_dispatcher_commands_per_record() {
+    let t = standard("each1");
+    let list = t.file("list.csv", "group,name,file\nmedia,to-pcm,a.wav\n,check,b.wav\n", false);
+    let list = list.to_string_lossy().into_owned();
+    let out = t.run("tools", &["--each", &list, "--", "{{row.group}}", "{{row.name}}", "{{row.file}}"]);
+    // The fake tools exit 3, so both records fail, but both ran.
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(stdout(&out), "to-pcm.sh a.wav\ncheck.sh b.wav\n");
+    assert!(stderr(&out).contains("2 records: 0 ok, 2 failed, 0 skipped"), "{}", stderr(&out));
+
+    let out = t.run("tools", &["--each", &list, "--", "media", "nope"]);
+    assert!(stderr(&out).contains("#1: 'media nope' is not a command of tools"), "{}", stderr(&out));
+    let out = t.run("tools", &["--each", &list, "--map", "x={{row.file}}", "--", "check"]);
+    assert!(stderr(&out).contains("--map x matches no option or argument"), "{}", stderr(&out));
+    let out = t.run("tools", &["--each", &list, "--map", "x=1", "--", "media", "legacy"]);
+    assert!(stderr(&out).contains("not detected as a clyops tool"), "{}", stderr(&out));
+    let out = t.run("tools", &["--each", "--help"]);
+    assert!(stdout(&out).starts_with("Usage: tools --each <file> [<command...>] [OPTIONS]"), "{}", stdout(&out));
+}
+
+#[test]
+fn each_is_listed_and_completed() {
+    let t = standard("each2");
+    let help = stdout(&t.run("tools", &["--help"]));
+    assert!(help.contains("      --each                    Run a command for each record of a file (--each --help)\n"), "{help}");
+    let data = stdout(&t.run("tools", &["--bash-completion", "--"]));
+    assert!(data.contains("opt\t--each\t-\tflag\tnone\t-\t"), "{data}");
+    let data = stdout(&t.run("tools", &["--bash-completion", "--", "--each", "list.csv"]));
+    assert!(data.starts_with("#clyops-completion 1\nskip\t1\n"), "{data}");
+    assert!(data.contains("opt\t--map\t-m\t"), "{data}");
+}
+
+#[test]
+fn each_probes_each_tool_once_and_names_the_whole_command() {
+    let t = standard("each3");
+    t.file("sub/inner", &format!("#!{BIN}\ndescription: Inner\ndir: ../inner-tools\n"), true);
+    t.tool("inner-tools/run", "Run it");
+    let list = t.file("list.csv", "file\na.wav\nb.wav\nc.wav\n", false).to_string_lossy().into_owned();
+
+    let out = t.run("tools", &["--each", &list, "--map", "bogus=1", "--", "media", "to-pcm", "{{row.file}}"]);
+    let e = stderr(&out);
+    assert_eq!(e.matches("media to-pcm: --map bogus matches no option or argument").count(), 1, "{e}");
+    assert_eq!(t.probes(), "to-pcm.sh\n", "one probe for three records");
+
+    // A nested dispatcher answers for its commands: asked with its words, once.
+    let out = t.run("tools", &["--each", &list, "--map", "bogus=1", "--", "sub", "inner", "run", "{{row.file}}"]);
+    let e = stderr(&out);
+    assert_eq!(e.matches("sub inner run: --map bogus matches no option or argument").count(), 1, "{e}");
+    assert_eq!(t.probes(), "to-pcm.sh\nrun\n");
+}

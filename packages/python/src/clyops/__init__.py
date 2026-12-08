@@ -1498,7 +1498,8 @@ class Cli:
                 "schema": _rule_schema(a.rule, self.root, a.name), "dynamic": a.completer is not None,
             } for a in self._args],
             "options": [{
-                "name": o.long, "shortName": o.short, "variableName": o.var, "description": o.description,
+                "name": o.long, "shortName": o.short, "variableName": o.var,
+                "env": None if o.kind == "array" or o.long == "help" else o.var, "description": o.description,
                 "default": "false" if o.kind == "flag" else o.default, "group": o.group, "type": type_of(o),
                 "isFlag": o.kind == "flag", "isArray": o.kind == "array", "required": o.required,
                 "validation": o.rule, "choices": o.rule[7:].split(",") if o.rule.startswith("choice:") else [],

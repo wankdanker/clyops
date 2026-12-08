@@ -20,7 +20,7 @@ cli.argVariadic('EXTRA', 'Additional input files', 'file:exists');
 
 | Parameter | Meaning |
 | --- | --- |
-| variable | Key in resolved values and the environment variable name, e.g. `PORT` |
+| variable | Key in resolved values and the environment variable the option reads, e.g. `PORT` (array options read none) |
 | long | Long option without `--`, e.g. `port` |
 | short | Single-character alias without `-`; empty means no alias |
 | default | Literal default, `flag`, `optional`, or empty for a required option |
@@ -206,7 +206,10 @@ See [Bash, Zsh and Fish setup](completion.md) for startup files, PATH, sample to
 and completing a whole directory with the dispatcher.
 
 Every standalone program supports `--help`, `--help-json-schema`, and
-`--completion bash|zsh|fish`. For example:
+`--completion bash|zsh|fish`. Help text doesn't list environment variables: each
+option's `env` in `--help-json-schema` names the one it reads (`null` for array
+options and `--help`), and `clyops-doc` lists them in a man page's ENVIRONMENT
+section. For example:
 
 ```sh
 eval "$(mytool --completion bash)"

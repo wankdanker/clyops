@@ -32,9 +32,27 @@ function run(command, args = []) {
   return execFileSync(command[0], [...command.slice(1), ...args], { cwd: root, encoding: 'utf8', timeout: 30_000 }).trimEnd();
 }
 
+// Build the Rust crate; Cargo reports where each library went, since the layout
+// of target/ changes between versions (Cargo 1.100 has no target/debug/deps).
+function rustLibrary() {
+  const out = run(['cargo', 'build', '--locked', '--message-format=json', '--manifest-path', 'packages/rust/Cargo.toml']);
+  let clyops;
+  const dirs = [];
+  for (const line of out.split('\n')) {
+    const message = JSON.parse(line);
+    if (message.reason !== 'compiler-artifact' || !message.target.kind.includes('lib')) continue;
+    for (const file of message.filenames.filter((f) => f.endsWith('.rlib'))) {
+      if (message.target.name === 'clyops') clyops = file;
+      else if (!dirs.includes(path.dirname(file))) dirs.push(path.dirname(file));
+    }
+  }
+  assert.ok(clyops, 'cargo built no clyops rlib');
+  return { clyops, dirs };
+}
+
 try {
-  run(['cargo', 'build', '--locked', '--manifest-path', 'packages/rust/Cargo.toml']);
-  run(['rustc', '--edition=2021', path.join(sourceDir, 'plan.rs'), '--extern', `clyops=${root}/packages/rust/target/debug/libclyops.rlib`, '-L', `dependency=${root}/packages/rust/target/debug/deps`, '-o', path.join(scratch, 'plan-rust')]);
+  const rust = rustLibrary();
+  run(['rustc', '--edition=2021', path.join(sourceDir, 'plan.rs'), '--extern', `clyops=${rust.clyops}`, ...rust.dirs.flatMap((d) => ['-L', `dependency=${d}`]), '-o', path.join(scratch, 'plan-rust')]);
   buildSync({ entryPoints: [path.join(sourceDir, 'plan.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: path.join(scratch, 'plan.cjs'), alias: { clyops: path.join(root, 'packages/js/dist/esm/index.js') } });
   const variants = [
     { id: 'python', name: 'Python', file: 'plan.py', command: ['python3', path.join(sourceDir, 'plan.py')], display: 'python scripts/plan.py', install: 'python -m pip install clyops' },

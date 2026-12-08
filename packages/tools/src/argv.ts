@@ -52,7 +52,7 @@ export interface Argv {
 }
 
 export { inputKey, inputKeys, isBareFlag } from 'clyops-schema';
-import { inputKeys, isBareFlag } from 'clyops-schema';
+import { inputKeys, isBareFlag, optionEnv } from 'clyops-schema';
 
 /** Whether a schema type or validation rule denotes a filesystem path. */
 export function isPathValued(validation: string, type?: string): boolean {
@@ -123,7 +123,7 @@ export function toArgv(schema: Schema, input: Input, opts: ArgvOptions = {}): Ar
       continue;
     }
     if (opts.secretEnv && option.secret && !option.isArray) {
-      out.env[option.variableName] = text(found.value, isPathValued(option.validation, option.type), `--${option.name}`, option.validation);
+      out.env[optionEnv(option) ?? option.variableName] = text(found.value, isPathValued(option.validation, option.type), `--${option.name}`, option.validation);
       continue;
     }
     for (const item of Array.isArray(found.value) && !oneJsonValue(option.validation, option.isArray) ? found.value : [found.value]) {
