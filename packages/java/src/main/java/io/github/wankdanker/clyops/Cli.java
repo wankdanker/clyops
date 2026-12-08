@@ -1668,6 +1668,7 @@ public class Cli {
             m.put("name", o.lng);
             m.put("shortName", o.shrt);
             m.put("variableName", o.var);
+            m.put("env", o.kind.equals("array") || o.lng.equals("help") ? null : o.var);
             m.put("description", o.description);
             m.put("default", o.kind.equals("flag") ? "false" : o.def);
             m.put("group", o.group);

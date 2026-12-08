@@ -1505,6 +1505,7 @@ var Cli = class _Cli {
         name: o.long,
         shortName: o.short,
         variableName: o.varName,
+        env: o.kind === "array" || o.long === "help" ? null : o.varName,
         description: o.description,
         default: o.kind === "flag" ? "false" : o.defaultValue,
         group: o.group,

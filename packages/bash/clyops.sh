@@ -1466,6 +1466,8 @@ _clyops_schema_node() {
         _clyops_json_str "$long"; printf '      "name": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_SHORT[$long]}"; printf '      "shortName": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_VAR[$long]}"; printf '      "variableName": %s,\n' "$_r"
+        if [[ "${_CLYOPS_KIND[$long]}" == array || "$long" == help ]]; then _r=null; else _clyops_json_str "${_CLYOPS_VAR[$long]}"; fi
+        printf '      "env": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_DESC[$long]}"; printf '      "description": %s,\n' "$_r"
         if [[ "${_CLYOPS_KIND[$long]}" == flag ]]; then _r='"false"'; else _clyops_json_str "${_CLYOPS_DEFAULT[$long]}"; fi
         printf '      "default": %s,\n' "$_r"

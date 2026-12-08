@@ -24,8 +24,14 @@ export interface SchemaOption {
   name: string;
   /** One-character option alias, or empty when absent. */
   shortName: string;
-  /** Option variable name, used for environment lookup and resolved values. */
+  /** Option variable name: its key in resolved values. */
   variableName: string;
+  /**
+   * The environment variable the option reads (spec section 8): `variableName`,
+   * or null for array options and `help`. Absent in schemas from older versions;
+   * read it with `optionEnv`.
+   */
+  env?: string | null;
   /** Human-readable description shown in help and documentation. */
   description: string;
   /** Declared default as schema text; empty means no default. */

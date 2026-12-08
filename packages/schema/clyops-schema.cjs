@@ -40,6 +40,7 @@ __export(index_exports, {
   isTextType: () => isTextType,
   jsonSample: () => jsonSample,
   jsonSchemaView: () => jsonSchemaView,
+  optionEnv: () => optionEnv,
   optionGiven: () => optionGiven,
   parseJsonInputs: () => parseJsonInputs,
   parseSchemaDocument: () => parseSchemaDocument,
@@ -57,6 +58,10 @@ function inputKey(name) {
 function inputKeys(item) {
   const variable = "variableName" in item ? item.variableName : item.name;
   return [.../* @__PURE__ */ new Set([inputKey(item.name), item.name, variable.toLowerCase()])].filter(Boolean);
+}
+function optionEnv(option) {
+  if (option.env !== void 0) return option.env;
+  return option.isArray || option.name === "help" ? null : option.variableName;
 }
 function isBareFlag(option) {
   const choices = [...option.choices].sort().join(",");
@@ -478,6 +483,7 @@ async function fetchSchemaRefs(schema, opts = {}, onError = () => {
   isTextType,
   jsonSample,
   jsonSchemaView,
+  optionEnv,
   optionGiven,
   parseJsonInputs,
   parseSchemaDocument,

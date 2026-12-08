@@ -2077,6 +2077,9 @@ static void schema_node(sbuf* b, const clyops_t* cli, const char* root) {
         json_str(b, sh);
         sb_put(b, ",\n      \"variableName\": ");
         json_str(b, o->var);
+        sb_put(b, ",\n      \"env\": ");
+        if (o->kind == K_ARRAY || strcmp(o->long_name, "help") == 0) sb_put(b, "null");
+        else json_str(b, o->var);
         sb_put(b, ",\n      \"description\": ");
         json_str(b, o->desc);
         sb_put(b, ",\n      \"default\": ");

@@ -2232,6 +2232,7 @@ type schemaOption struct {
 	Name         string          `json:"name"`
 	ShortName    string          `json:"shortName"`
 	VariableName string          `json:"variableName"`
+	Env          *string         `json:"env"`
 	Description  string          `json:"description"`
 	Default      string          `json:"default"`
 	Group        string          `json:"group"`
@@ -2325,7 +2326,11 @@ func (c *Cli) schemaBody() schemaBody {
 		if strings.HasPrefix(r, "choice:") {
 			choices = strings.Split(r[7:], ",")
 		}
-		s.Options = append(s.Options, schemaOption{o.long, o.short, o.variable, o.description, def, o.group, typ,
+		var env *string
+		if o.kind != "array" && o.long != "help" {
+			env = &o.variable
+		}
+		s.Options = append(s.Options, schemaOption{o.long, o.short, o.variable, env, o.description, def, o.group, typ,
 			o.kind == "flag", o.kind == "array", o.required, r, choices, ruleSchema(r, c.root(), "--"+o.long), o.secret, o.completer != nil})
 	}
 	for _, cmd := range c.commands {

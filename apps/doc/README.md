@@ -75,7 +75,7 @@ skipped with a warning.
 | COMMANDS | for a program with commands, a subsection per command with the options it inherits and the nearest declared effects, stdin, stdout and roles |
 | STREAMS | `stdin`, `stdout` and [roles](https://github.com/wankdanker/clyops/blob/main/spec/SPEC.md#14-roles-on-file-descriptors) with their types |
 | NOTES | effects, option relationships and required commands |
-| ENVIRONMENT | each option's variable, the precedence rule, `CLYOPS_FDS` when there are roles, `CLYOPS_SILENT`, `CLYOPS_MAX_WIDTH` and `NO_COLOR` |
+| ENVIRONMENT | each option's environment variable (its `env`; array options read none), the precedence rule, `CLYOPS_FDS` when there are roles, `CLYOPS_SILENT`, `CLYOPS_MAX_WIDTH` and `NO_COLOR` |
 | FILES | the config file: the option and variable naming it, its default, the line format and prefixes |
 | EXIT STATUS | 0, 1, and the tool's own |
 | EXAMPLES | `epilog` |

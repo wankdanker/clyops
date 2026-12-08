@@ -71,6 +71,9 @@ struct ScriptOption {
     short_name: String,
     #[serde(rename = "variableName")]
     variable_name: String,
+    /// The environment variable it reads (spec section 8); null for arrays and help.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    env: Option<String>,
     description: String,
     default: String,
     group: String,

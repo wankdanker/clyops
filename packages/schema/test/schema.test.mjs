@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { Cli } from '../../js/dist/esm/index.js';
-import { formFields, formSchema, toJsonSchema, constraintIssues, withoutSecrets, effectiveRoles, fdsEnv, parseJsonInputs, checkableInputSchema } from '../dist/index.js';
+import { formFields, formSchema, toJsonSchema, constraintIssues, withoutSecrets, effectiveRoles, fdsEnv, parseJsonInputs, checkableInputSchema, optionEnv } from '../dist/index.js';
 
 function program() {
   const cli = new Cli({ name: 'forms' });
@@ -140,4 +140,16 @@ test('a json input whose schema does not compile is left unchecked, and reported
   assert.deepEqual(out.properties.good, input.properties.good);
   assert.deepEqual(out.properties.name, input.properties.name);
   assert.equal(checkableInputSchema(out, compile), out);
+});
+
+test('optionEnv: the env field, or variableName for schemas from before it', () => {
+  const schema = program();
+  const env = Object.fromEntries(schema.options.map((o) => [o.name, optionEnv(o)]));
+  assert.equal(env.count, 'COUNT');
+  assert.equal(env.level, null);
+  assert.equal(optionEnv({ ...schema.options[0], name: 'help', env: undefined }), null);
+  for (const o of schema.options) {
+    const { env: _, ...older } = o;
+    assert.equal(optionEnv(older), o.env, o.name);
+  }
 });

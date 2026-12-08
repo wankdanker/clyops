@@ -2,6 +2,7 @@
 // and preformatted text, which each output format renders.
 import { describeRule } from 'clyops';
 import type { Schema, SchemaArgument, SchemaBody, SchemaConfig, SchemaOption, SchemaRole, SchemaStream } from 'clyops-schema';
+import { optionEnv } from 'clyops-schema';
 
 /** One piece of a section. Terms are option names, commands and the like: code in every format. */
 export type Block =
@@ -136,7 +137,8 @@ export function optionText(o: SchemaOption): string {
   if (o.secret) notes.push('secret: set it in the environment, never on the command line');
   if (o.default && !o.isFlag) notes.push(`default: ${o.default}`);
   if (o.validation) notes.push(`accepts: ${describeRule(o.validation)}`);
-  notes.push(`environment: ${o.variableName}`);
+  const variable = optionEnv(o);
+  if (variable) notes.push(`environment: ${variable}`);
   return `${o.description}${o.description ? ' ' : ''}(${notes.join('; ')})`;
 }
 
@@ -272,7 +274,7 @@ export function buildDoc(schema: Schema, opts: DocOptions = {}): Doc {
 
   // Every option's variable, once, in the order first seen.
   const env = new Map<string, string>();
-  for (const leaf of opts.split && !program ? [{ options: schema.options }] : all) for (const o of leaf.options) if (o.name !== 'help' && !env.has(o.variableName)) env.set(o.variableName, `Sets --${o.name}.${o.secret ? ' A secret: set it here rather than on the command line.' : ''}`);
+  for (const leaf of opts.split && !program ? [{ options: schema.options }] : all) for (const o of leaf.options) { const variable = optionEnv(o); if (variable && !env.has(variable)) env.set(variable, `Sets --${o.name}.${o.secret ? ' A secret: set it here rather than on the command line.' : ''}`); }
   const anyRoles = opts.split && !program ? Boolean(schema.roles?.length) : all.some((l) => l.roles.length);
   sections.push({
     title: 'ENVIRONMENT',
@@ -312,7 +314,8 @@ export function buildDoc(schema: Schema, opts: DocOptions = {}): Doc {
 // The config file (spec section 4): where it comes from and what a line looks like.
 function files(config: SchemaConfig, options: SchemaOption[]): Block[] {
   const opt = options.find((o) => o.name === config.option);
-  const from = [`--${config.option}`, ...(opt?.variableName ? [opt.variableName] : [])].join(' or ');
+  const variable = opt ? optionEnv(opt) : null;
+  const from = [`--${config.option}`, ...(variable ? [variable] : [])].join(' or ');
   const where = opt?.default ? `, ${opt.default} by default` : '';
   const prefixes = config.prefixes.length ? `, on lines starting with ${config.prefixes.join(' or ')}` : '';
   const example = options.find((o) => o.name !== config.option && o.name !== 'help' && !o.isFlag) ?? options.find((o) => o.name !== config.option && o.name !== 'help');

@@ -1446,7 +1446,8 @@ export class Cli {
         schema: ruleSchema(a.validation, this.root, a.name), dynamic: a.completer !== undefined,
       })),
       options: this.options.map((o) => ({
-        name: o.long, shortName: o.short, variableName: o.varName, description: o.description,
+        name: o.long, shortName: o.short, variableName: o.varName,
+        env: o.kind === 'array' || o.long === 'help' ? null : o.varName, description: o.description,
         default: o.kind === 'flag' ? 'false' : o.defaultValue, group: o.group, type: type(o),
         isFlag: o.kind === 'flag', isArray: o.kind === 'array', required: o.required, validation: o.validation,
         choices: o.validation.startsWith('choice:') ? o.validation.slice(7).split(',') : [],

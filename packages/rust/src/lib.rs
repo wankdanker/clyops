@@ -2385,6 +2385,7 @@ impl Cli {
                                 ("name", s(&o.long)),
                                 ("shortName", s(&o.short)),
                                 ("variableName", s(&o.var)),
+                                ("env", if o.kind == Kind::Array || o.long == "help" { Json::Null } else { s(&o.var) }),
                                 ("description", s(&o.description)),
                                 ("default", s(if o.kind == Kind::Flag { "false" } else { &o.default })),
                                 ("group", s(&o.group)),

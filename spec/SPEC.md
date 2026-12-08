@@ -475,7 +475,7 @@ line of its own).
       "schema": null, "dynamic": false }
   ],
   "options": [
-    { "name": "", "shortName": "", "variableName": "", "description": "", "default": "",
+    { "name": "", "shortName": "", "variableName": "", "env": "", "description": "", "default": "",
       "group": "", "type": "string", "isFlag": false, "isArray": false, "required": false,
       "validation": "", "choices": [], "schema": null, "dynamic": false }
   ],
@@ -500,7 +500,13 @@ line of its own).
 }
 ```
 
-`default` is `"false"` for flags and `""` for `optional`. `type` is
+`default` is `"false"` for flags and `""` for `optional`. `env` is the
+environment variable the option reads (step 7 of section 3): its
+`variableName`, or `null` for array options and the help option (1.4), which
+read none. Help text doesn't list variables; tools that write documentation
+from the schema, such as `clyops-doc` (section 15), do. A consumer reading the
+output of an older version without `env` treats it as `variableName`, or
+`null` for those two. `type` is
 `boolean` (flags and `bool`), `integer` (`int*`, `port`), `number` (`float*`),
 `choice` (`choice:*`), `path` (`path`, `file:*`, `dir:*`) or `string`.
 `choices` lists the `choice:` values. `schema` is the JSON Schema of a
@@ -1067,9 +1073,9 @@ file that already has the page's content untouched. Because it can write files,
 | NAME | the page name and the first sentence of `description` |
 | SYNOPSIS | a usage line per runnable command, as help writes it (section 7) |
 | DESCRIPTION | `description`, a paragraph per blank-line-separated block |
-| ARGUMENTS, OPTIONS, STREAMS, NOTES | for a program without commands: its arguments, its options except `help` (each with required, repeatable, secret, default, accepted values and variable, and a `json:SCHEMA` input's schema as indented JSON, unless it only references a URL), `stdin`, `stdout` and roles, then effects, relationships and required commands |
+| ARGUMENTS, OPTIONS, STREAMS, NOTES | for a program without commands: its arguments, its options except `help` (each with required, repeatable, secret, default, accepted values and `env` when it has one, and a `json:SCHEMA` input's schema as indented JSON, unless it only references a URL), `stdin`, `stdout` and roles, then effects, relationships and required commands |
 | COMMANDS | for a program with commands: each runnable command with the same parts |
-| ENVIRONMENT | the precedence rule, each option's variable once, `CLYOPS_FDS` when there are roles, `CLYOPS_SILENT`, `CLYOPS_MAX_WIDTH`, `NO_COLOR` |
+| ENVIRONMENT | the precedence rule, each option's `env` once (options whose `env` is `null` are left out), `CLYOPS_FDS` when there are roles, `CLYOPS_SILENT`, `CLYOPS_MAX_WIDTH`, `NO_COLOR` |
 | FILES | when `config` is set: the option and variable naming the file, its default, the line format and prefixes (section 4) |
 | EXIT STATUS | 0, 1, and the program's own |
 | EXAMPLES | `epilog`, as is |

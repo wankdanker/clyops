@@ -200,7 +200,8 @@ Top level: `clyops` (1), `script`, `description`, `epilog`, `arguments[]`,
 `options[]`, `config` (`option`, `prefixes[]`, or `null`; the program's only),
 `requiredCommands[]`, `effects[]`, `constraints[]`, `stdin`,
 `stdout`, `roles[]` (`name`, `direction`, `description`, `contentType`,
-`schema`), `commands[]`. Each option has `name`, `shortName`, `variableName`,
+`schema`), `commands[]`. Each option has `name`, `shortName`, `variableName`, `env` (the environment
+variable it reads; `null` for array options and `help`),
 `description`, `default`, `group`, `type` (`boolean|integer|number|choice|path|string`),
 `isFlag`, `isArray`, `required`, `validation`, `choices`, `schema`, `secret`. Each argument
 has `name`, `description`, `required`, `isVariadic`, `default`, `validation`, `schema`

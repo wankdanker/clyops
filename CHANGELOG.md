@@ -13,6 +13,11 @@ section here.
   fields to a clyops tool's options and arguments through its `--help-json-schema`, as the HTTP API
   and MCP server do. Every record is checked before any runs, and records run in parallel (`-P`),
   with per-record logs, a JSON-lines report that includes the tool's `result` role, and `--resume`.
+- Every option in `--help-json-schema` has `env`: the environment variable it reads, or `null` for
+  array options and `--help`, which read none (`variableName` alone didn't say so). Help text is
+  unchanged. Tools that write documentation list it: `clyops-doc` no longer lists array options
+  under ENVIRONMENT. `optionEnv(option)` in clyops-schema reads it, falling back to `variableName`
+  for schemas from older versions.
 - Dispatchers built with `clyops-dispatch` offer the same as the global option `--each`
   (`mytool --each list.csv -- media to-pcm '{{row.file}}'`). The `clyops-dispatch` release archives
   include the `clyops-each` binary.

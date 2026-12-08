@@ -99,6 +99,17 @@ pub struct Argv {
     pub secret_env: BTreeMap<String, String>,
 }
 
+/// The environment variable an option reads (spec section 8, `env`), or None
+/// for array options and `help`. Schemas from before `env` existed give the same
+/// answer from `variableName`.
+pub fn option_env(option: &Value) -> Option<&str> {
+    match option.get("env") {
+        Some(env) => env.as_str(),
+        None if option["isArray"] == true || option["name"] == "help" => None,
+        None => option["variableName"].as_str(),
+    }
+}
+
 fn is_bare_flag(option: &Value) -> bool {
     let mut choices: Vec<&str> =
         option["choices"].as_array().map(|c| c.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
@@ -169,7 +180,8 @@ pub fn to_argv(tool: &Tool, input: &Map<String, Value>) -> Result<Argv, Vec<Stri
         if secret && !is_array {
             let v = text(value);
             check(&mut errors, &v, rule, &label);
-            out.secret_env.insert(str_of(option, "variableName").to_string(), v);
+            let variable = option_env(option).unwrap_or_else(|| str_of(option, "variableName"));
+            out.secret_env.insert(variable.to_string(), v);
             continue;
         }
         let items = match value {
@@ -268,6 +280,15 @@ mod tests {
         let a = to_argv(&t, &input(json!({"input": "-x", "dry_run": false}))).unwrap();
         assert_eq!(a.argv, ["--no-dry-run", "--", "-x"]);
         assert!(t.writes_role("result"));
+    }
+
+    #[test]
+    fn reads_env() {
+        let t = tool();
+        let env: Vec<Option<&str>> = t.options.iter().map(option_env).collect();
+        assert_eq!(env, [Some("DRY_RUN"), None, Some("API_KEY"), Some("PORT"), None]);
+        assert_eq!(option_env(&json!({"name": "x", "variableName": "X", "env": null})), None);
+        assert_eq!(option_env(&json!({"name": "x", "variableName": "X", "env": "Y"})), Some("Y"));
     }
 
     #[test]
