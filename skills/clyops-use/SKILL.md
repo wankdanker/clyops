@@ -90,6 +90,14 @@ first, show it, then run for real once confirmed.
   default. A "required" option may already be satisfied by the environment. If
   a value matters, pass it explicitly.
 
+- **Many runs from a list**: to run a tool once per row of a CSV, TSV, JSON or
+  JSONL file, use `clyops-each FILE [OPTIONS] -- COMMAND…` (or `NAME --each …`
+  on a dispatcher) instead of a shell loop. `{{row.FIELD}}` in command words
+  fills them per record, and `--map KEY='{{row.FIELD}}'` or `--auto` maps
+  fields to options through the schema. Run it with `--dry-run` first: it checks
+  every record and prints the command lines without running anything. Add
+  `--report FILE`, so a later run with `--resume` reruns only what failed.
+
 ## 5. Handle input and output
 
 - If `stdin` is declared, pipe input in with the declared content type. If it

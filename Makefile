@@ -7,7 +7,7 @@
 #   make lint            linters/formatters (where installed)
 #   make check           all of the above
 #   make <lang>          build + unit tests + conformance for one package (js bash python rust c go ruby java)
-#   make dispatch        build + test clyops-dispatch
+#   make dispatch        build + test clyops-dispatch and clyops-each
 #   (js builds and tests the JS/TS library and server workspaces)
 
 IMPLS := js ts cjs-bundle bash python rust c go ruby java
@@ -41,6 +41,7 @@ build-java:
 	  && javac -Xlint:all,-serial -Werror -cp target/classes -d target/examples examples/Demo.java examples/Tasks.java
 
 build-dispatch:
+	cd apps/each && cargo build
 	cd apps/dispatch && cargo build
 
 test: test-js test-bash test-python test-rust test-c test-go test-ruby test-java test-dispatch
@@ -71,6 +72,7 @@ test-java:
 	cd packages/java && mvn -q -B test
 
 test-dispatch:
+	cd apps/each && cargo test
 	cd apps/dispatch && cargo test
 
 conformance: build
@@ -91,6 +93,7 @@ lint: build-js
 	pnpm typecheck
 	cd packages/python && ruff check src tests examples && mypy src
 	cd packages/rust && cargo fmt --check && cargo clippy --all-targets -- -D warnings
+	cd apps/each && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 	cd apps/dispatch && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 	cd packages/go && test -z "$$(gofmt -l .)" && go vet ./...
 	@if command -v shellcheck >/dev/null; then shellcheck -S warning packages/bash/clyops.sh packages/bash/examples/demo.sh packages/bash/examples/tasks.sh packages/bash/test/test.sh tools/*.sh; fi
@@ -126,6 +129,7 @@ dispatch: build-dispatch test-dispatch
 clean:
 	rm -rf packages/*/dist apps/*/dist
 	cd packages/rust && cargo clean
+	cd apps/each && cargo clean
 	cd apps/dispatch && cargo clean
 	$(MAKE) -C packages/c clean
 	rm -rf packages/go/build packages/java/target

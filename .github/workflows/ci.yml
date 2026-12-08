@@ -216,6 +216,12 @@ jobs:
         run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
       # The integration tests drive Unix fixtures; Windows checks that it builds.
       - run: cargo test --locked
+      # clyops-each, which the dispatcher embeds for --each.
+      - if: runner.os == 'Linux'
+        working-directory: apps/each
+        run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+      - working-directory: apps/each
+        run: cargo test --locked
 
   c:
     strategy:

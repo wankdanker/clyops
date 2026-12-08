@@ -5,6 +5,18 @@ section here.
 
 ## [Unreleased]
 
+### Added
+
+- `clyops-each` runs a command once for each record of a CSV, TSV, JSON or JSONL file (spec
+  section 16). Command words, `--map` and `--env` values take `{{row.FIELD}}` templates, so the
+  program and its subcommand can come from the record too. `--map KEY=TEMPLATE` and `--auto` pass
+  fields to a clyops tool's options and arguments through its `--help-json-schema`, as the HTTP API
+  and MCP server do. Every record is checked before any runs, and records run in parallel (`-P`),
+  with per-record logs, a JSON-lines report that includes the tool's `result` role, and `--resume`.
+- Dispatchers built with `clyops-dispatch` offer the same as the global option `--each`
+  (`mytool --each list.csv -- media to-pcm '{{row.file}}'`). The `clyops-dispatch` release archives
+  include the `clyops-each` binary.
+
 ## [0.13.1] - 2026-11-11
 
 Bash completion works for values containing `:` or `@`.

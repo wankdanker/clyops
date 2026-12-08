@@ -71,6 +71,19 @@ eval "$(mytool --completion bash)"  # or zsh / fish
 Completion covers group and command names at every level, then the chosen command's own options
 and values.
 
+## Run a command for each record of a file
+
+`--each` runs a command once per record of a CSV, TSV, JSON or JSONL file, with the command words
+relative to the dispatcher. It is [clyops-each](../each) built in, so it works the same way:
+
+```sh
+mytool --each list.csv -- media to-pcm '{{row.file}}'
+mytool --each jobs.jsonl --auto -P 4 --report run.jsonl -- '{{row.group}}' '{{row.command}}'
+mytool --each --help
+```
+
+`--each` is an option rather than a command, so a tool named `each` still runs as usual.
+
 Descriptions come from each command's `--help-json-schema` and are cached until the file changes.
 To describe or complete a command, the dispatcher has to run it, so it only runs programs that use
 a clyops library: files that load `clyops.sh` or import the Python or JavaScript package, compiled

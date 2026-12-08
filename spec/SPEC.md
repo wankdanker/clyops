@@ -765,6 +765,7 @@ Commands:
 Global:
   -h, --help                Show this help message and exit
       --completion=<value>  Print a completion script for bash, zsh or fish
+      --each                Run a command for each record of a file (--each --help)
 
 Run 'prog GROUP... <command> --help' for a command's options.
 ```
@@ -805,7 +806,8 @@ dispatcher's name. `prog --bash-completion -- WORD...` follows the words like
 running does:
 
 * at a group: `skip N` (the group words) and a `cmd` record per entry, plus
-  `--help` and `--completion` option records;
+  `--help`, `--completion` and `--each` option records (`--each` as a flag);
+* after a leading `--each`: `skip 1` and `clyops-each`'s own records;
 * at a command: `skip N` (the words up to and including the command) followed
   by the command's own records from `COMMAND --bash-completion -- REST...`; a
   nested dispatcher's `skip` is added to N;
@@ -1096,3 +1098,135 @@ markup characters escaped. HTML is one standalone page with every value
 escaped. A program declares one `stdout` type, so `clyops-doc`'s is
 `text/plain`; what it writes is `text/troff`, `text/markdown` or `text/html`
 by `--format`.
+
+## 16. Batch runs (`clyops-each`)
+
+`clyops-each` runs a command once for each record of a data file, filling the
+command line and environment from the record. It is the standalone program
+`clyops-each`, and every dispatcher (section 12) offers the same behavior as
+the global option `--each`:
+
+```
+clyops-each [OPTIONS] FILE -- COMMAND...
+prog --each [OPTIONS] FILE -- WORDS...
+```
+
+With a dispatcher, `WORDS` are the words after the dispatcher's name
+(`mytool --each list.csv -- media to-pcm '{{row.url}}'`), resolved to a tool
+through the tree as running does; words that reach no command are an error for
+that record. `--each` is an option rather than a command, so it never shadows
+a tool named `each`.
+
+**Records.** `FILE` (`-` for stdin) is read whole before anything runs. Its
+format is `--format` or, by default, its extension: `csv`, `tsv`, `json` or
+`jsonl` (also `.ndjson`); stdin needs `--format`.
+
+* `csv`: RFC 4180. The first line names the fields; a leading UTF-8 BOM is
+  dropped; quoted fields may hold commas, quotes (`""`) and newlines; a line
+  ending is `\n` or `\r\n`; blank lines are skipped. A record with more or
+  fewer fields than the header is an error. Every value is a string.
+* `tsv`: the same with tabs and no quoting.
+* `json`: an array of objects.
+* `jsonl`: one object per non-blank line.
+
+Records are numbered from 1 in file order. A record that isn't an object is
+an error.
+
+**Templates.** `{{ EXPR }}` in a command word, `--map` value or `--env` value
+is replaced by a value, with spaces around `EXPR` ignored:
+
+* `row.FIELD`: the record's field. `FIELD` is first looked up whole (so CSV
+  headers may contain spaces or dots), then as a dot path into nested JSON
+  objects (`row.creative.id`).
+* `each.row`: the record number; `each.file`: `FILE` as given.
+
+Strings are used as given, numbers and booleans in their JSON spelling, `null`
+as the empty string, objects and arrays as JSON text. Any other expression is
+an error before anything runs, as is a `row.FIELD` whose first part no record
+has. A word or value that is exactly one template, whose field is missing,
+`null` or empty in a record, is **unset** for that record: the command word is
+left out, the `--map` key isn't passed and the `--env` variable isn't set. A
+missing field inside a longer value (`build/{{row.id}}`) is an error for that
+record. Filling a word never splits it: each command word stays one argument,
+and nothing is read by a shell.
+
+**Mapping.** Besides the filled-in command words, values reach the tool through
+its schema (section 8), as section 13 turns JSON input into a command line:
+
+* `--map KEY=TEMPLATE` (repeatable) sets input `KEY` (matched to an option or
+  argument by the section 13 keys) to the filled-in template. A value that is
+  exactly one template passes the field's JSON value as is, so an array fills
+  an array option or variadic and `true` sets a flag; otherwise the value is a
+  string. Text without `{{` is a literal.
+* `--auto` also maps every field whose name is a section 13 key of the tool;
+  fields matching nothing are left alone. `--skip FIELD` (repeatable) keeps a
+  field out of `--auto`. A `--map` for the same input wins.
+* `--env NAME=TEMPLATE` (repeatable) sets an environment variable for the
+  tool.
+
+Nothing is mapped unless asked: without `--map` or `--auto` the tool's schema
+is not read. With them, the schema comes from running the command words up to
+the first one starting with `-`, followed by `--help-json-schema` (once per
+distinct list of words; a dispatcher only probes programs it detects as clyops
+tools, section 12). When the schema has commands (1.7), the tool is the command
+reached by the first run of those words after the program that follows the
+command tree from its top down to a command without commands, expanded as in
+section 13. A `--map` key that matches no input is an error. The mapped
+input is placed after the command words: positionals first (with `--` before
+them when one starts with `-`), then options in schema order. Secret options
+(1.5) are passed in the environment under their variable names, and command
+lines shown or reported have their values replaced by `***`.
+
+**Checking first.** Every record is filled in and mapped before any record
+runs. Errors (a template, a field count, a flag value that isn't a boolean
+word, a value failing its option's or argument's validation rule (section 5),
+an argument given after a missing one) are reported for every record, at most
+20 lines followed by `… and N more`, and nothing runs; exit 1. Path rules
+(`path`, `file:*`, `dir:*`) are not checked here, since an earlier record may
+create the file. `--dry-run` stops after the check and prints each record's
+command line, one per line, prefixed `#N ` and quoted for POSIX shells, with
+`--env` variables as `NAME=VALUE` words in front.
+
+**Running.** `-P, --parallel N` (default 1) records run at once, in record
+order. Each runs in the caller's directory with stdin closed (`/dev/null`) and
+the caller's environment, minus `CLYOPS_FDS`, plus its `--env` and secret
+variables. With `--logs DIR` its stdout and stderr go to `DIR/N.out` and
+`DIR/N.err`; otherwise, with `-P 1`, they are the caller's, and with more, each
+record's output is captured and written to the caller's stdout and stderr
+when the record ends, so records' output never interleaves. A tool whose
+schema declares an `out` role `result` (section 14) gets it on descriptor 3
+(`CLYOPS_FDS=result:3`, Unix only), and what it writes goes in the report.
+
+A record **fails** when its tool can't start or exits non-zero. By default the
+others still run; with `--fail-fast` no record starts after one fails. While
+running, a line per finished record goes to stderr (`info`/`error`, section
+11): `#N ok (1.2s)` or `#N failed: exit 3 (0.4s)`, then a summary line:
+`12 records: 10 ok, 2 failed, 0 skipped`, where skipped records are those
+`--resume` skipped and those `--fail-fast` never started. The exit status is 0
+when none failed, otherwise 1.
+
+**Report.** `--report FILE` writes one JSON object per finished record, in
+the order they finish:
+
+```json
+{"row": 3, "status": "ok", "exit": 0, "signal": null, "durationMs": 812,
+ "command": ["mytool", "render", "--input", "a.wav"], "env": {"REGION": "eu"},
+ "key": "9f3c2a1b4d5e6f70", "result": {"frames": 120},
+ "stdout": "logs/3.out", "stderr": "logs/3.err", "error": null}
+```
+
+`status` is `ok` or `failed`; `exit` is the exit code, `null` when killed by
+signal `signal` or not started (then `error` says why); `command` and `env` are
+redacted as above, with secret variables left out of `env`; `result` is the
+`result` role's output parsed as JSON, or as text when it isn't JSON, and is
+left out when there was none; `stdout` and `stderr` are only there with
+`--logs`. `key` is the 64-bit FNV-1a hash, as 16 lowercase hex digits, of the
+redacted command words and then the `env` entries as `NAME=VALUE`, sorted by
+name, each followed by a NUL byte: it identifies what ran, not where the record
+was in the file.
+
+**Resume.** `--resume` (which needs `--report`) reads the existing report and
+skips every record whose `key` has a line with status `ok`, appending new
+lines to the report instead of replacing it. Records edited, added or moved
+since are matched by what they run, so only the changed or failed ones run
+again.

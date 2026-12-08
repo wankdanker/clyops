@@ -16,4 +16,5 @@ path = "src/main.rs"
 
 [dependencies]
 clyops = { path = "../../packages/rust", version = "0.13.1" }
+clyops-each = { path = "../each", version = "0.13.1" }
 serde_json = "1"

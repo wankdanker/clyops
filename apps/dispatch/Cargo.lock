@@ -23,6 +23,15 @@ name = "clyops-dispatch"
 version = "0.13.1"
 dependencies = [
  "clyops",
+ "clyops-each",
+ "serde_json",
+]
+
+[[package]]
+name = "clyops-each"
+version = "0.13.1"
+dependencies = [
+ "clyops",
  "serde_json",
 ]
 

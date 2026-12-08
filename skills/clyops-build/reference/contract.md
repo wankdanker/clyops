@@ -144,7 +144,7 @@ then relationships.
 
 Because `run` exits for help, schema, completion and every error, **a tool must
 do no work before `run` returns successfully**: no connections, file writes,
-network calls or output. The dispatcher, API and MCP server probe tools with
+network calls or output. The dispatcher, API, MCP server and clyops-each probe tools with
 `--help-json-schema` and `--bash-completion` and rely on this (§12).
 
 **Precedence: command line > config file > environment > default.** Accessors:

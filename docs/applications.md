@@ -23,6 +23,22 @@ The [dispatcher guide](../apps/dispatch/README.md) covers definition files,
 aliases, completion, caching and filesystem behavior. This application exposes
 a command-line interface, rather than an installed library API.
 
+## Batch runs (clyops-each)
+
+`clyops-each` runs a command once for each record of a CSV, TSV, JSON or JSONL file. Templates
+such as `{{row.url}}` fill in the command's words and environment, and `--map` or `--auto` pass
+fields to a clyops tool's options through its schema. Every record is checked before any of them
+runs:
+
+```sh
+clyops-each creatives.csv -P 4 --report run.jsonl --resume \
+  --map url='{{row.url}}' --map output_dir='build/{{row.creative_id}}' -- mytool render
+mytool --each creatives.csv --auto -- render     # the same from any dispatcher
+```
+
+The [clyops-each guide](../apps/each/README.md) covers templates, mapping, parallel runs, the
+report and resuming.
+
 ## Desktop runner
 
 The runner lists tools and generates forms from their schemas, including commands,

@@ -1,0 +1,297 @@
+//! JSON input to a command line through a tool's `--help-json-schema`
+//! (spec/SPEC.md section 13), as `toArgv` in clyops-tools does it.
+
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+/// The schema of one runnable tool: a program without commands, or a command
+/// expanded with what it inherits (spec section 13, "Commands").
+#[derive(Clone, Debug)]
+pub struct Tool {
+    pub options: Vec<Value>,
+    pub arguments: Vec<Value>,
+    pub roles: Vec<Value>,
+}
+
+impl Tool {
+    /// Whether the tool declares an `out` role named `name` (spec section 14).
+    pub fn writes_role(&self, name: &str) -> bool {
+        self.roles.iter().any(|r| r["name"] == name && r["direction"] == "out")
+    }
+
+    /// Every option and argument with the input keys that match it, options first.
+    pub fn inputs(&self) -> Vec<(&Value, Vec<String>)> {
+        self.options
+            .iter()
+            .filter(|o| o["name"] != "help")
+            .chain(self.arguments.iter())
+            .map(|item| (item, input_keys(item)))
+            .collect()
+    }
+}
+
+fn str_of<'a>(item: &'a Value, key: &str) -> &'a str {
+    item[key].as_str().unwrap_or("")
+}
+
+/// Input keys for an option or argument, in order of preference: the name with
+/// `-` as `_`, the name, and the variable name in lower case.
+pub fn input_keys(item: &Value) -> Vec<String> {
+    let name = str_of(item, "name");
+    let variable = item["variableName"].as_str().unwrap_or(name).to_lowercase();
+    let mut out: Vec<String> = Vec::new();
+    for key in [name.replace('-', "_"), name.to_string(), variable] {
+        if !key.is_empty() && !out.contains(&key) {
+            out.push(key);
+        }
+    }
+    out
+}
+
+/// Expand `schema` to the tool `words` select. `words` are the words after the
+/// program: for a program with commands, the first run of them that follows
+/// the command tree from the top down to a command without commands.
+pub fn select(schema: &Value, words: &[String]) -> Result<Tool, String> {
+    let has_commands = |s: &Value| s["commands"].as_array().is_some_and(|c| !c.is_empty());
+    if !has_commands(schema) {
+        return Ok(flatten(&[schema]));
+    }
+    'start: for start in 0..words.len() {
+        let mut chain = vec![schema];
+        for word in &words[start..] {
+            let node = *chain.last().unwrap();
+            match node["commands"].as_array().and_then(|c| c.iter().find(|c| c["name"] == word.as_str())) {
+                Some(child) => {
+                    chain.push(child);
+                    if !has_commands(child) {
+                        return Ok(flatten(&chain));
+                    }
+                }
+                None => continue 'start,
+            }
+        }
+    }
+    let names: Vec<&str> = schema["commands"].as_array().unwrap().iter().filter_map(|c| c["name"].as_str()).collect();
+    Err(format!("the command words name none of its commands ({})", names.join(", ")))
+}
+
+fn flatten(chain: &[&Value]) -> Tool {
+    let list = |s: &Value, key: &str| s[key].as_array().cloned().unwrap_or_default();
+    let leaf = chain[chain.len() - 1];
+    let mut roles: Vec<Value> = Vec::new();
+    for level in chain.iter().rev() {
+        for role in list(level, "roles") {
+            if !roles.iter().any(|r| r["name"] == role["name"]) {
+                roles.push(role);
+            }
+        }
+    }
+    Tool { options: chain.iter().rev().flat_map(|s| list(s, "options")).collect(), arguments: list(leaf, "arguments"), roles }
+}
+
+/// A command line built from input.
+#[derive(Debug, Default, PartialEq)]
+pub struct Argv {
+    pub argv: Vec<String>,
+    /// `argv` with secret values as `***`.
+    pub shown: Vec<String>,
+    /// Secret options passed in the environment, by variable name.
+    pub secret_env: BTreeMap<String, String>,
+}
+
+fn is_bare_flag(option: &Value) -> bool {
+    let mut choices: Vec<&str> =
+        option["choices"].as_array().map(|c| c.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    choices.sort_unstable();
+    option["isFlag"] == true && choices != ["false", "true"]
+}
+
+fn is_json_rule(rule: &str) -> bool {
+    rule == "json" || rule.starts_with("json:")
+}
+
+/// Rules checked before anything runs: everything but paths (an earlier record
+/// may create the file) and `json:SCHEMA` (its schema may be a file the tool
+/// reads relative to itself).
+fn checked(rule: &str) -> bool {
+    !(rule.is_empty() || rule == "path" || rule.starts_with("file:") || rule.starts_with("dir:") || rule.starts_with("json:"))
+}
+
+fn text(value: &Value) -> String {
+    crate::template::text(value)
+}
+
+/// Map `input` (keyed by the first input key of each option or argument) onto
+/// `tool`'s command line. Positionals come first, unless one starts with `-`:
+/// then options, `--` and the positionals.
+pub fn to_argv(tool: &Tool, input: &Map<String, Value>) -> Result<Argv, Vec<String>> {
+    let mut out = Argv::default();
+    let mut errors = Vec::new();
+    let pick = |item: &Value| -> Option<&Value> { input_keys(item).iter().find_map(|k| input.get(k)).filter(|v| !v.is_null()) };
+    let check = |errors: &mut Vec<String>, value: &str, rule: &str, label: &str| {
+        if checked(rule) && !value.is_empty() {
+            if let Err(e) = clyops::validate(value, rule, label) {
+                errors.push(e);
+            }
+        }
+    };
+
+    let (mut options, mut shown) = (Vec::new(), Vec::new());
+    for option in tool.options.iter().filter(|o| o["name"] != "help") {
+        let Some(value) = pick(option) else { continue };
+        let name = str_of(option, "name");
+        let label = format!("--{name}");
+        let rule = str_of(option, "validation");
+        if is_bare_flag(option) {
+            let word = match value {
+                Value::Bool(b) => Some(*b),
+                Value::String(_) | Value::Number(_) => match text(value).to_ascii_lowercase().as_str() {
+                    "true" | "1" | "yes" | "on" => Some(true),
+                    "false" | "0" | "no" | "off" => Some(false),
+                    _ => None,
+                },
+                _ => None,
+            };
+            match word {
+                Some(set) => {
+                    let flag = if set { label } else { format!("--no-{name}") };
+                    shown.push(flag.clone());
+                    options.push(flag);
+                }
+                None => {
+                    errors.push(format!("{label} must be a boolean (true/false, yes/no, 1/0, on/off), got '{}'", text(value)))
+                }
+            }
+            continue;
+        }
+        let secret = option["secret"] == true;
+        let is_array = option["isArray"] == true;
+        if secret && !is_array {
+            let v = text(value);
+            check(&mut errors, &v, rule, &label);
+            out.secret_env.insert(str_of(option, "variableName").to_string(), v);
+            continue;
+        }
+        let items = match value {
+            Value::Array(items) if !(is_json_rule(rule) && !is_array) => items.clone(),
+            other => vec![other.clone()],
+        };
+        for item in items {
+            let v = text(&item);
+            check(&mut errors, &v, rule, &label);
+            options.push(label.clone());
+            shown.push(label.clone());
+            shown.push(if secret { "***".into() } else { v.clone() });
+            options.push(v);
+        }
+    }
+    // `shown` mirrors `options` entry for entry.
+    debug_assert_eq!(options.len(), shown.len());
+
+    let mut positionals = Vec::new();
+    let mut skipped: Vec<&Value> = Vec::new();
+    for argument in &tool.arguments {
+        let Some(value) = pick(argument) else {
+            skipped.push(argument);
+            continue;
+        };
+        let name = str_of(argument, "name");
+        for gap in skipped.drain(..) {
+            let default = str_of(gap, "default");
+            if default.is_empty() {
+                errors.push(format!("{name} is given, so {} must be too", str_of(gap, "name")));
+            } else {
+                positionals.push(default.to_string());
+            }
+        }
+        let rule = str_of(argument, "validation");
+        let variadic = argument["isVariadic"] == true;
+        let items = match value {
+            Value::Array(items) if !(is_json_rule(rule) && !variadic) => items.clone(),
+            other => vec![other.clone()],
+        };
+        for item in items {
+            let v = text(&item);
+            check(&mut errors, &v, rule, name);
+            positionals.push(v);
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    if positionals.iter().any(|p| p.starts_with('-')) {
+        out.argv = options.into_iter().chain(["--".to_string()]).chain(positionals.iter().cloned()).collect();
+        out.shown = shown.into_iter().chain(["--".to_string()]).chain(positionals).collect();
+    } else {
+        out.argv = positionals.iter().cloned().chain(options).collect();
+        out.shown = positionals.into_iter().chain(shown).collect();
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn tool() -> Tool {
+        let schema = json!({
+            "clyops": 1,
+            "arguments": [
+                {"name": "input", "default": "", "validation": "", "isVariadic": false},
+                {"name": "mode", "default": "fast", "validation": "choice:fast,slow", "isVariadic": false},
+                {"name": "rest", "default": "", "validation": "int", "isVariadic": true}
+            ],
+            "options": [
+                {"name": "dry-run", "variableName": "DRY_RUN", "isFlag": true, "isArray": false, "choices": [], "validation": ""},
+                {"name": "tag", "variableName": "TAG", "isFlag": false, "isArray": true, "choices": [], "validation": ""},
+                {"name": "key", "variableName": "API_KEY", "isFlag": false, "isArray": false, "choices": [], "validation": "", "secret": true},
+                {"name": "port", "variableName": "PORT", "isFlag": false, "isArray": false, "choices": [], "validation": "port"},
+                {"name": "help", "variableName": "HELP", "isFlag": true, "isArray": false, "choices": [], "validation": ""}
+            ],
+            "roles": [{"name": "result", "direction": "out"}]
+        });
+        select(&schema, &[]).unwrap()
+    }
+
+    fn input(v: Value) -> Map<String, Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn maps_values() {
+        let t = tool();
+        let a = to_argv(&t, &input(json!({"input": "a.wav", "rest": [1, 2], "dry_run": "yes", "tag": ["x", "y"], "key": "s3"})))
+            .unwrap();
+        assert_eq!(a.argv, ["a.wav", "fast", "1", "2", "--dry-run", "--tag", "x", "--tag", "y"]);
+        assert_eq!(a.secret_env.get("API_KEY").unwrap(), "s3");
+        let a = to_argv(&t, &input(json!({"input": "-x", "dry_run": false}))).unwrap();
+        assert_eq!(a.argv, ["--no-dry-run", "--", "-x"]);
+        assert!(t.writes_role("result"));
+    }
+
+    #[test]
+    fn reports_errors() {
+        let t = tool();
+        let e = to_argv(&t, &input(json!({"dry_run": "maybe", "port": "99999", "mode": "slow"}))).unwrap_err();
+        assert_eq!(e[0], "--dry-run must be a boolean (true/false, yes/no, 1/0, on/off), got 'maybe'");
+        assert!(e[1].starts_with("--port"), "{e:?}");
+        assert_eq!(e[2], "mode is given, so input must be too");
+    }
+
+    #[test]
+    fn selects_commands() {
+        let schema = json!({
+            "options": [{"name": "verbose", "variableName": "VERBOSE", "isFlag": true}],
+            "commands": [{"name": "db", "options": [{"name": "url"}], "commands": [
+                {"name": "migrate", "options": [{"name": "steps"}], "arguments": [], "roles": [{"name": "result", "direction": "out"}]}
+            ]}]
+        });
+        let words = |w: &[&str]| w.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let t = select(&schema, &words(&["tasks", "db", "migrate"])).unwrap();
+        let names: Vec<&str> = t.options.iter().map(|o| o["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["steps", "url", "verbose"]);
+        assert!(t.writes_role("result"));
+        assert!(select(&schema, &words(&["db"])).unwrap_err().contains("(db)"));
+    }
+}
