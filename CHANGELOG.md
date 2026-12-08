@@ -5,6 +5,12 @@ section here.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-08
+
+Batch runs with `clyops-each` (and `clyops-dispatch --each`) run any tool once per record of a
+CSV, TSV, JSON or JSONL file, validating every record first. Every option in `--help-json-schema`
+now includes `env` naming the environment variable it reads.
+
 ### Added
 
 - `clyops-each` runs a command once for each record of a CSV, TSV, JSON or JSONL file (spec
