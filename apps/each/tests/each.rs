@@ -244,6 +244,14 @@ fn review_fixes() {
     assert!(out(&o).starts_with("#1 ./cmdtool --verbose -p prod db migrate --steps 1\n"), "{}", out(&o));
     assert_eq!(d.read("probes.log"), "probe --help-json-schema\n");
 
+    // Tool-level --map errors name the command path (without per-row positionals) and report once.
+    let o = d.run(&["list.csv", "--map", "bogus=1", "-n", "--", "./tool", "{{row.file}}"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(err(&o).matches("./tool: --map bogus matches no option or argument").count(), 1, "{}", err(&o));
+    let o = d.run(&["list.csv", "--map", "bogus=1", "-n", "--", "./cmdtool", "--verbose", "-p", "prod", "db", "migrate"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(err(&o).matches("./cmdtool db migrate: --map bogus matches no option or argument").count(), 1, "{}", err(&o));
+
     // json:SCHEMA values are checked as JSON before anything runs.
     d.write("bad.csv", "payload\nnot-json\n{}\n");
     let o = d.run(&["bad.csv", "--map", "payload={{row.payload}}", "-n", "--", "./tool", "x"]);

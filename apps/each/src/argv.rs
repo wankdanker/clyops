@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 /// expanded with what it inherits (spec section 13, "Commands").
 #[derive(Clone, Debug)]
 pub struct Tool {
+    pub command: Vec<String>,
     pub options: Vec<Value>,
     pub arguments: Vec<Value>,
     pub roles: Vec<Value>,
@@ -88,6 +89,7 @@ fn takes_value(chain: &[&Value], word: &str) -> bool {
     };
     chain
         .iter()
+        .rev()
         .flat_map(|s| s["options"].as_array().into_iter().flatten())
         .find(|o| matches(o))
         .is_some_and(|o| o["isFlag"] != true)
@@ -111,7 +113,8 @@ fn flatten(chain: &[&Value]) -> Tool {
             options.push(option);
         }
     }
-    Tool { options, arguments: list(leaf, "arguments"), roles }
+    let command = chain[1..].iter().filter_map(|s| s["name"].as_str().map(str::to_string)).collect();
+    Tool { command, options, arguments: list(leaf, "arguments"), roles }
 }
 
 /// A command line built from input.
@@ -209,7 +212,7 @@ pub fn to_argv(tool: &Tool, input: &Map<String, Value>) -> Result<Argv, Vec<Stri
             continue;
         }
         let items = match value {
-            Value::Array(items) if !(is_json_rule(rule) && !is_array) => items.clone(),
+            Value::Array(items) if !is_json_rule(rule) || is_array => items.clone(),
             other => vec![other.clone()],
         };
         for item in items {
@@ -243,7 +246,7 @@ pub fn to_argv(tool: &Tool, input: &Map<String, Value>) -> Result<Argv, Vec<Stri
         let rule = str_of(argument, "validation");
         let variadic = argument["isVariadic"] == true;
         let items = match value {
-            Value::Array(items) if !(is_json_rule(rule) && !variadic) => items.clone(),
+            Value::Array(items) if !is_json_rule(rule) || variadic => items.clone(),
             other => vec![other.clone()],
         };
         for item in items {
@@ -327,8 +330,8 @@ mod tests {
     #[test]
     fn selects_commands() {
         let schema = json!({
-            "options": [{"name": "verbose", "variableName": "VERBOSE", "isFlag": true}],
-            "commands": [{"name": "db", "options": [{"name": "url", "isFlag": false}], "commands": [
+            "options": [{"name": "verbose", "variableName": "VERBOSE", "isFlag": true}, {"name": "mode", "variableName": "MODE", "isFlag": true}],
+            "commands": [{"name": "db", "options": [{"name": "url", "isFlag": false}, {"name": "mode", "isFlag": false}], "commands": [
                 {"name": "migrate", "options": [{"name": "steps"}, {"name": "verbose", "isFlag": true, "description": "migrate's"}], "arguments": [], "roles": [{"name": "result", "direction": "out"}]}
             ]}]
         });
@@ -336,11 +339,13 @@ mod tests {
         let t = select(&schema, &words(&["db", "migrate", "x"])).unwrap();
         let names: Vec<&str> = t.options.iter().map(|o| o["name"].as_str().unwrap()).collect();
         // migrate's own --verbose shadows the program's.
-        assert_eq!(names, ["steps", "verbose", "url"]);
+        assert_eq!(t.command, ["db", "migrate"]);
+        assert_eq!(names, ["steps", "verbose", "url", "mode"]);
         assert_eq!(t.options[1]["description"], "migrate's");
         assert!(t.writes_role("result"));
-        // Global options, with or without values, may come before a command.
+        // Global options, with or without values, may come before a command; shadowed options use the deepest definition.
         assert!(select(&schema, &words(&["--verbose", "db", "--url", "migrate", "migrate"])).is_ok());
+        assert!(select(&schema, &words(&["db", "--mode", "migrate", "migrate"])).is_ok());
         assert!(select(&schema, &words(&["--url=x", "db", "migrate"])).is_ok());
         assert_eq!(select(&schema, &words(&["db"])).unwrap_err(), "the command words name none of its commands (migrate)");
         assert_eq!(select(&schema, &words(&["dbx"])).unwrap_err(), "'dbx' is none of its commands (db)");

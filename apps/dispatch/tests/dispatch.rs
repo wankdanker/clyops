@@ -360,11 +360,12 @@ fn each_probes_each_tool_once_and_names_the_whole_command() {
 
     let out = t.run("tools", &["--each", &list, "--map", "bogus=1", "--", "media", "to-pcm", "{{row.file}}"]);
     let e = stderr(&out);
-    assert!(e.contains("media to-pcm a.wav: --map bogus matches no option or argument"), "{e}");
+    assert_eq!(e.matches("media to-pcm: --map bogus matches no option or argument").count(), 1, "{e}");
     assert_eq!(t.probes(), "to-pcm.sh\n", "one probe for three records");
 
     // A nested dispatcher answers for its commands: asked with its words, once.
     let out = t.run("tools", &["--each", &list, "--map", "bogus=1", "--", "sub", "inner", "run", "{{row.file}}"]);
-    assert!(stderr(&out).contains("--map bogus matches no option or argument"), "{}", stderr(&out));
+    let e = stderr(&out);
+    assert_eq!(e.matches("sub inner run: --map bogus matches no option or argument").count(), 1, "{e}");
     assert_eq!(t.probes(), "to-pcm.sh\nrun\n");
 }

@@ -121,10 +121,17 @@ fn plan_one(spec: &Spec, record: &Record, number: usize, target: &dyn Target, pr
     let mut secret_env = BTreeMap::new();
     let mut result_role = false;
     if spec.auto || !spec.maps.is_empty() {
-        // The command as typed, for messages: the words before the first option.
-        let label = words.iter().take_while(|w| !w.starts_with('-')).cloned().collect::<Vec<_>>().join(" ");
-        let (schema, used) = schema_for(target, &program, &args, probes).map_err(|e| Problem::Tool(format!("{label}: {e}")))?;
-        let tool = argv::select(&schema, &args[used..]).map_err(|e| Problem::Tool(format!("{label}: {e}")))?;
+        // Label errors with the command path (excluding per-row positional args),
+        // so tool-level problems deduplicate to one line across records.
+        let prefix_len = words.len().saturating_sub(args.len()).max(1).min(words.len());
+        let join = |end: usize, sub: &[String]| {
+            words[..end.min(words.len())].iter().chain(sub).map(String::as_str).collect::<Vec<_>>().join(" ")
+        };
+        let (schema, used) =
+            schema_for(target, &program, &args, probes).map_err(|e| Problem::Tool(format!("{}: {e}", join(prefix_len, &[]))))?;
+        let tool =
+            argv::select(&schema, &args[used..]).map_err(|e| Problem::Tool(format!("{}: {e}", join(prefix_len + used, &[]))))?;
+        let label = join(prefix_len + used, &tool.command);
         let inputs = tool.inputs();
         for (key, _) in &spec.maps {
             if !inputs.iter().any(|(_, keys)| keys.contains(key)) {
