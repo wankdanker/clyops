@@ -457,18 +457,18 @@
   },
   {
     "name": "libexpat",
-    "version": "2.10.0-r0",
+    "version": "2.11.0-r0",
     "license": "MIT",
     "origin": "expat",
-    "source_commit": "2e1e6064c0baf5021dc86573ddc4a338dde12bc0",
+    "source_commit": "b2ef7d241ffea91949adb9f1cb3dd158e325974f",
     "upstream": "https://libexpat.github.io/"
   },
   {
     "name": "libffi",
-    "version": "3.4.7-r0",
+    "version": "3.8.2-r0",
     "license": "MIT",
     "origin": "libffi",
-    "source_commit": "22c7b41f717ec56d69c0cc0a183703326fa47414",
+    "source_commit": "427b75608d74f1379013bf70af44e64ee4c5e160",
     "upstream": "https://sourceware.org/libffi/"
   },
   {
@@ -825,10 +825,10 @@
   },
   {
     "name": "libxml2",
-    "version": "2.13.9-r1",
+    "version": "2.13.9-r2",
     "license": "MIT",
     "origin": "libxml2",
-    "source_commit": "f77d9e58e5dcbf8b6cc3090c8198d09614581c9b",
+    "source_commit": "a7de3e63cc8015474a4feadd8bb7c0ecc097b1fa",
     "upstream": "https://gitlab.gnome.org/GNOME/libxml2"
   },
   {
@@ -849,18 +849,18 @@
   },
   {
     "name": "linux-virt",
-    "version": "6.12.115-r0",
+    "version": "6.12.120-r0",
     "license": "GPL-2.0-only",
     "origin": "linux-lts",
-    "source_commit": "7b58d3c9957ce2c95ee19af6f89241b818af5b3a",
+    "source_commit": "9fe55c54fec4763c910734dfc05180bcde9a740c",
     "upstream": "https://www.kernel.org"
   },
   {
     "name": "mbedtls",
-    "version": "3.6.7-r0",
+    "version": "3.6.8-r0",
     "license": "Apache-2.0 OR GPL-2.0-or-later",
     "origin": "mbedtls",
-    "source_commit": "e6ed8726ca3424f24e46762f0bb403baf7603467",
+    "source_commit": "2c90f3f4d3ac7c156fda02e63c8548b42c033ae2",
     "upstream": "https://www.trustedfirmware.org/projects/mbed-tls/"
   },
   {
@@ -1193,10 +1193,10 @@
   },
   {
     "name": "xz-libs",
-    "version": "5.8.4-r0",
+    "version": "5.8.5-r0",
     "license": "GPL-2.0-or-later AND 0BSD AND Public-Domain AND LGPL-2.1-or-later",
     "origin": "xz",
-    "source_commit": "703710896c49375655df7c22d0a523aa02544f2c",
+    "source_commit": "72d3c0c786a88a31a62cecf20379a47242a4dbf3",
     "upstream": "https://tukaani.org/xz/"
   },
   {
@@ -1225,10 +1225,10 @@
   },
   {
     "name": "zstd-libs",
-    "version": "1.5.6-r2",
+    "version": "1.6.0-r1",
     "license": "BSD-3-Clause OR GPL-2.0-or-later",
     "origin": "zstd",
-    "source_commit": "5c2ddf18f193dafdd25ae7391d96c7e30766eecd",
+    "source_commit": "830652b9a76f070b8a2dd05979fe7e7475418a17",
     "upstream": "https://facebook.github.io/zstd/"
   }
 ]

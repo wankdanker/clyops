@@ -39,9 +39,20 @@ or denied tools. Source detection requires a supported import/source statement
 or an explicit <code># clyops-tool</code> / <code>// clyops-tool</code> header marker for wrappers.
 Binary completion markers and nested dispatcher shebangs are also supported.
 Schemas are cached by file stamp; probes have a timeout.</p>
-<p>The <a href="https://github.com/wankdanker/clyops/blob/452eee9b01d2ccd7ec5571b2b5b5b45fb8780498/apps/dispatch/README.md">dispatcher guide</a> covers definition files,
+<p>The <a href="https://github.com/wankdanker/clyops/blob/3e7b04f9d99941f1d6ff860685f118298b74221c/apps/dispatch/README.md">dispatcher guide</a> covers definition files,
 aliases, completion, caching and filesystem behavior. This application exposes
 a command-line interface, rather than an installed library API.</p>
+<h2 id="batch-runs-clyops-each">Batch runs (clyops-each)</h2>
+<p><code>clyops-each</code> runs a command once for each record of a CSV, TSV, JSON or JSONL file. Templates
+such as <code>{{row.url}}</code> fill in the command's words and environment, and <code>--map</code> or <code>--auto</code> pass
+fields to a clyops tool's options through its schema. Every record is checked before any of them
+runs:</p>
+<pre><code class="language-sh">clyops-each creatives.csv -P 4 --report run.jsonl --resume \
+  --map url='{{row.url}}' --map output_dir='build/{{row.creative_id}}' -- mytool render
+mytool --each creatives.csv --auto -- render     # the same from any dispatcher
+</code></pre>
+<p>The <a href="https://github.com/wankdanker/clyops/blob/3e7b04f9d99941f1d6ff860685f118298b74221c/apps/each/README.md">clyops-each guide</a> covers templates, mapping, parallel runs, the
+report and resuming.</p>
 <h2 id="desktop-runner">Desktop runner</h2>
 <p>The runner lists tools and generates forms from their schemas, including commands,
 secrets, constraints, effect badges and declared stdin/stdout. Unchecked flags
@@ -49,7 +60,7 @@ explicitly override enabled config/environment values. Templates preserve false
 and zero values and omit secrets. Destructive tools require confirmation. A tool's
 <code>progress</code> role shows as a progress bar, its <code>meta</code> beside the output, and <code>log</code>
 and <code>result</code> lines in it.</p>
-<p>See the <a href="https://github.com/wankdanker/clyops/blob/452eee9b01d2ccd7ec5571b2b5b5b45fb8780498/apps/runner/README.md">runner guide</a> for installation, usage, templates
+<p>See the <a href="https://github.com/wankdanker/clyops/blob/3e7b04f9d99941f1d6ff860685f118298b74221c/apps/runner/README.md">runner guide</a> for installation, usage, templates
 and frontend/native development. Its internal UI helpers are not a public package API.</p>
 <h2 id="documentation-clyops-doc">Documentation (clyops-doc)</h2>
 <p><code>clyops-doc</code> reads a tool's <code>--help-json-schema</code> and writes a man page, Markdown or HTML, so any
@@ -64,8 +75,8 @@ to actually write them; without it, clyops-doc only lists the files:</p>
 clyops-doc --root ./tools --name mytools --prefix ~/.local --execute       # every tool, and an index page
 </code></pre>
 <p><code>--split</code> gives each command a page of its own, git-style, and <code>--root</code> documents a whole directory
-of tools the way the dispatcher finds them. The <a href="https://github.com/wankdanker/clyops/blob/452eee9b01d2ccd7ec5571b2b5b5b45fb8780498/apps/doc/README.md">clyops-doc guide</a> covers
-the options and what goes in each section; <a href="https://github.com/wankdanker/clyops/blob/452eee9b01d2ccd7ec5571b2b5b5b45fb8780498/spec/SPEC.md#15-documentation-clyops-doc">spec section 15</a>
+of tools the way the dispatcher finds them. The <a href="https://github.com/wankdanker/clyops/blob/3e7b04f9d99941f1d6ff860685f118298b74221c/apps/doc/README.md">clyops-doc guide</a> covers
+the options and what goes in each section; <a href="https://github.com/wankdanker/clyops/blob/3e7b04f9d99941f1d6ff860685f118298b74221c/spec/SPEC.md#15-documentation-clyops-doc">spec section 15</a>
 is the contract.</p>
 <h2 id="web-runner">Web runner</h2>
 <p>The static SvelteKit web runner is served by <code>clyops-api</code> at <code>/ui/</code>. It discovers
