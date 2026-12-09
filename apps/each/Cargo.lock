@@ -13,14 +13,14 @@ dependencies = [
 
 [[package]]
 name = "clyops"
-version = "0.13.1"
+version = "0.14.0"
 dependencies = [
  "regex",
 ]
 
 [[package]]
 name = "clyops-each"
-version = "0.13.1"
+version = "0.14.0"
 dependencies = [
  "clyops",
  "serde_json",

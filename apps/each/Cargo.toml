@@ -1,6 +1,6 @@
 [package]
 name = "clyops-each"
-version = "0.13.1"
+version = "0.14.0"
 edition = "2021"
 rust-version = "1.70"
 description = "Run a clyops tool once per record of a CSV, TSV, JSON or JSONL file, mapping fields to its arguments."
@@ -19,5 +19,5 @@ name = "clyops-each"
 path = "src/main.rs"
 
 [dependencies]
-clyops = { path = "../../packages/rust", version = "0.13.1" }
+clyops = { path = "../../packages/rust", version = "0.14.0" }
 serde_json = "1"
