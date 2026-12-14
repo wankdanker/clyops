@@ -133,8 +133,13 @@ if that environment restricts branches/tags.
 
 Tag builds also retain an immutable copy at `versions/vX.Y.Z/`, and update a
 version index linked from the site. A release snapshot comes from its tag,
-including the package versions and source comments. Do not edit an existing tag
-to change old documentation. Use a new release for corrections to shipped docs.
+including the package versions and source comments. If a snapshot is in
+`docs-pages` but missing from the live site, run **Docs** from `main` (not the
+release tag). The deployment restores the stored snapshots. After it completes,
+check `/versions.html` and open the snapshot link on the live site.
+
+Do not edit an existing tag to change old documentation. Use a new release for
+corrections to shipped docs.
 The root site follows `main`; the displayed package version can contain changes
 that have not yet been published to a registry.
 `tools/version.py set` also updates versioned install examples in the guides and
