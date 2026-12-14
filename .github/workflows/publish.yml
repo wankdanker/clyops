@@ -4,10 +4,13 @@ name: Publish
 # the GitHub release exists (Actions → Publish → Run workflow).
 #
 # Needs: npm trusted publishing configured for every public JS/TS package,
-# secret CARGO_REGISTRY_TOKEN (crates.io), secret RUBYGEMS_API_KEY (rubygems.org),
-# and PyPI trusted publishing configured for this workflow with environment
-# "pypi". The Go module needs no publishing (the release tags it), and the Java
-# jar is attached to the GitHub release.
+# PyPI trusted publishing for this workflow with environment "pypi", RubyGems
+# trusted publishing for this workflow (variable RUBYGEMS_OWNER, our RubyGems
+# account id, only for the gem's first push), secret CARGO_REGISTRY_TOKEN
+# (crates.io), and for Maven Central the secrets MAVEN_CENTRAL_USERNAME and
+# MAVEN_CENTRAL_PASSWORD (a Central Portal user token), MAVEN_GPG_PRIVATE_KEY
+# and MAVEN_GPG_PASSPHRASE. The Go module needs no publishing (the release tags
+# it and the Go proxy picks it up).
 
 on:
   workflow_dispatch:
@@ -29,6 +32,10 @@ on:
         default: true
       rubygems:
         description: Publish to RubyGems
+        type: boolean
+        default: true
+      maven:
+        description: Publish to Maven Central
         type: boolean
         default: true
 
@@ -103,6 +110,7 @@ jobs:
   rubygems:
     if: inputs.rubygems
     runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
     defaults: { run: { working-directory: packages/ruby } }
     steps:
       - uses: actions/checkout@v4
@@ -110,6 +118,31 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with: { ruby-version: "3.3" }
       - run: ruby -w test/test_clyops.rb && gem build clyops.gemspec
+      # Trusted publishing: the gemspec requires MFA, which an API key in CI
+      # can't answer. The owner id is only needed for the first push.
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with: { owner: "${{ vars.RUBYGEMS_OWNER }}" }
       - run: gem push clyops-*.gem
+
+  maven:
+    if: inputs.maven
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: packages/java } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.tag }}" }
+      # setup-java writes the "central" server and imports our signing key.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          server-id: central
+          server-username: MAVEN_CENTRAL_USERNAME
+          server-password: MAVEN_CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+      - run: mvn -B -P release deploy
         env:
-          GEM_HOST_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}

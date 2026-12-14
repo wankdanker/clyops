@@ -7,7 +7,8 @@ name: Release
 # changes the release or installer configuration, is a dry run: everything is
 # built and kept as workflow artifacts, nothing is released.
 #
-# Publishing to npm, PyPI and crates.io is a separate, manual step: publish.yml.
+# Publishing to npm, PyPI, crates.io, RubyGems and Maven Central is a separate,
+# manual step: publish.yml.
 
 on:
   push:

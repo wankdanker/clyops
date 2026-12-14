@@ -498,9 +498,12 @@ matches every manifest, and attaches to one GitHub release:
 - `SHA256SUMS`.
 
 Running the workflow by hand builds everything as a dry run without releasing. Publishing to
-npm, PyPI, crates.io and RubyGems is a separate manual workflow ([publish.yml](.github/workflows/publish.yml)).
-It needs the `CARGO_REGISTRY_TOKEN` and `RUBYGEMS_API_KEY` secrets, plus PyPI trusted publishing for
-`publish.yml` with environment `pypi`. npm uses trusted publishing without an `NPM_TOKEN` secret:
+npm, PyPI, crates.io, RubyGems and Maven Central is a separate manual workflow ([publish.yml](.github/workflows/publish.yml)).
+PyPI (environment `pypi`) and RubyGems use trusted publishing for `publish.yml`; the gem's first push
+also needs the `RUBYGEMS_OWNER` repository variable (the RubyGems account id). crates.io needs the
+`CARGO_REGISTRY_TOKEN` secret. Maven Central needs `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`
+(a Central Portal user token for the `io.github.wankdanker` namespace) plus `MAVEN_GPG_PRIVATE_KEY` and
+`MAVEN_GPG_PASSPHRASE` for signing. npm uses trusted publishing without an `NPM_TOKEN` secret:
 configure `wankdanker/clyops`, workflow `publish.yml`, no environment, and allow direct publishing
 on each npm package (`clyops`, `clyops-schema`, `clyops-tools`, `clyops-jobs`,
 `clyops-mcp`, and `clyops-api`).
