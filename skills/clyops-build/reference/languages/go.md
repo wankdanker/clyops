@@ -25,7 +25,7 @@ cli.Arg(NAME, description, def, rule)                      // def, rule optional
 cli.ArgVariadic(NAME, description, rule)
 ```
 
-Metadata: `SetDescription`, `SetEpilog`, `SetConfig(option, prefixes)`,
+Metadata: `SetDescription`, `SetEpilog`, `SetConfig(option, prefixes)`, `SetConfigStrict(prefixes)`,
 `SetPathSearch(long, dirs)`,
 `Complete(name, func(req clyops.CompleteRequest) ([]string, error))`
 (completion values, §9.2; `req` has `Words`, `Prefix`, `Limit`, `Offset`, the

@@ -60,7 +60,7 @@ python3 tools/conformance.py js -k config   # cases whose name contains "config"
 * name `demo`
 * description: `Demo program for the clyops conformance suite. It registers one of every kind of option and argument so that each implementation can be checked against the same help text, schema and resolved values.`
 * epilog: `Examples:\n  demo in.txt slow a b --tag x --tag y\n  demo in.txt -vc demo.conf`
-* config: option `config`, prefixes `demo:,shared:`
+* config: option `config`, prefixes `demo:,shared:,own:`, strict `own:`
 * required command: `sh`, `POSIX shell`, `install dash`
 * root: `$DEMO_ROOT` when set, else the current directory
 * path search: `config` → `conf`

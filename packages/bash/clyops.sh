@@ -31,6 +31,7 @@ _CLYOPS_DESCRIPTION=""
 _CLYOPS_EPILOG=""
 _CLYOPS_CONFIG_OPT=""
 _CLYOPS_CONFIG_PREFIXES=()
+_CLYOPS_CONFIG_STRICT=()
 
 _CLYOPS_OPTS=()                 # long names in registration order
 declare -A _CLYOPS_VAR=() _CLYOPS_SHORT=() _CLYOPS_BYSHORT=() _CLYOPS_KIND=() _CLYOPS_DEFAULT=()
@@ -309,6 +310,23 @@ clyops_config() {
     for p in $2; do
         p="${p#"${p%%[![:space:]]*}"}"; p="${p%"${p##*[![:space:]]}"}"
         [[ -n "$p" ]] && _CLYOPS_CONFIG_PREFIXES+=("$p")
+    done
+}
+
+# Usage: clyops_config_strict <prefix[,prefix...]>
+# Marks config prefixes (each one of clyops_config's) as the program's own: a key
+# under them that isn't an option is an error (spec section 4).
+clyops_config_strict() {
+    _clyops_record clyops_config_strict "$@" && return 0
+    local IFS=',' p q known
+    _CLYOPS_CONFIG_STRICT=()
+    for p in $1; do
+        p="${p#"${p%%[![:space:]]*}"}"; p="${p%"${p##*[![:space:]]}"}"
+        [[ -n "$p" ]] || continue
+        known=""
+        for q in ${_CLYOPS_CONFIG_PREFIXES[@]+"${_CLYOPS_CONFIG_PREFIXES[@]}"}; do [[ "$q" == "$p" ]] && known=1; done
+        [[ -n "$known" ]] || _clyops_fatal "Strict config prefix '$p' is not a config prefix"
+        _CLYOPS_CONFIG_STRICT+=("$p")
     done
 }
 
@@ -793,7 +811,7 @@ _clyops_scan() {
 }
 
 _clyops_read_config() { # file depth
-    local file="$1" depth="$2" dir line trimmed body prefix key value target optional
+    local file="$1" depth="$2" dir line trimmed body prefix key value target optional number=0 strict
     if (( depth > 10 )); then _CLYOPS_ERROR="Config include depth exceeded (10) while processing: $file"; return 1; fi
     [[ -f "$file" ]] || { _CLYOPS_ERROR="Config file not found: $file"; return 1; }
     [[ -v "_CLYOPS_CFG_STACK[$file]" ]] && { _CLYOPS_ERROR="Circular config include detected: $file"; return 1; }
@@ -801,6 +819,7 @@ _clyops_read_config() { # file depth
     _CLYOPS_CFG_STACK[$file]=1
     dir="${file%/*}"; dir="${dir:-/}"
     while IFS= read -r line || [[ -n "$line" ]]; do
+        number=$((number + 1))
         line="${line%$'\r'}"
         trimmed="${line#"${line%%[![:space:]]*}"}"
         [[ -z "$trimmed" || "$trimmed" == \#* ]] && continue
@@ -816,7 +835,7 @@ _clyops_read_config() { # file depth
             continue
         fi
         if (( ${#_CLYOPS_CONFIG_PREFIXES[@]} == 0 )); then
-            body="$line"
+            body="$line"; prefix=""
         else
             body=""
             local matched=""
@@ -830,6 +849,12 @@ _clyops_read_config() { # file depth
         key="${key#"${key%%[![:space:]]*}"}"; key="${key%"${key##*[![:space:]]}"}"; key="${key#--}"
         value="${value#"${value%%[![:space:]]*}"}"; value="${value%"${value##*[![:space:]]}"}"
         [[ -z "$key" ]] && continue
+        for strict in ${_CLYOPS_CONFIG_STRICT[@]+"${_CLYOPS_CONFIG_STRICT[@]}"}; do
+            if [[ "$strict" == "$prefix" && ! -v "_CLYOPS_KIND[$key]" ]]; then
+                _CLYOPS_ERROR="Unknown config key '$key' (prefix $prefix is strict) at $file:$number"
+                return 1
+            fi
+        done
         _CLYOPS_CFG_VAL[$key]="$value"
         _CLYOPS_CFG_DIR[$key]="$dir"
         _CLYOPS_CFG_ORDER+=("$key")
@@ -1497,8 +1522,9 @@ _clyops_schema_node() {
     if [[ -z "$path" ]]; then
         if [[ -n "$_CLYOPS_CONFIG_OPT" ]]; then
             _clyops_json_list "${_CLYOPS_CONFIG_PREFIXES[@]}"; local prefixes="$_r"
+            _clyops_json_list ${_CLYOPS_CONFIG_STRICT[@]+"${_CLYOPS_CONFIG_STRICT[@]}"}; local strict="$_r"
             _clyops_json_str "$_CLYOPS_CONFIG_OPT"
-            printf '\n  "config": {"option": %s, "prefixes": %s},' "$_r" "$prefixes"
+            printf '\n  "config": {"option": %s, "prefixes": %s, "strict": %s},' "$_r" "$prefixes" "$strict"
         else
             printf '\n  "config": null,'
         fi

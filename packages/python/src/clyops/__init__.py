@@ -661,6 +661,7 @@ class Cli:
         self._commands: List[tuple] = []
         self._config_option = ""
         self._config_prefixes: List[str] = []
+        self._config_strict: List[str] = []
         self._raw: Dict[str, Union[str, List[str]]] = {}
         self._arg_raw: Dict[str, Union[str, List[str]]] = {}
         self._sources: Dict[str, str] = {}
@@ -881,6 +882,16 @@ class Cli:
         """`option` holds the config file path; `prefixes` is comma-separated."""
         self._config_option = option
         self._config_prefixes = [p.strip() for p in prefixes.split(",") if p.strip()]
+        return self
+
+    def set_config_strict(self, prefixes: str) -> "Cli":
+        """Mark config prefixes (comma-separated, each one of set_config's) as the program's own:
+        a key under them that isn't an option is an error (spec section 4)."""
+        strict = [p.strip() for p in prefixes.split(",") if p.strip()]
+        for p in strict:
+            if p not in self._config_prefixes:
+                raise ValueError(f"Strict config prefix '{p}' is not a config prefix")
+        self._config_strict = strict
         return self
 
     def require_command(self, command: str, description: str, install_hint: str = "") -> "Cli":
@@ -1199,7 +1210,7 @@ class Cli:
                 lines = fh.read().split("\n")
         except OSError:
             raise _ParseError(f"Config file not readable: {path}") from None
-        for line in lines:
+        for number, line in enumerate(lines, 1):
             line = line[:-1] if line.endswith("\r") else line
             trimmed = line.strip()
             if not trimmed or trimmed.startswith("#"):
@@ -1222,13 +1233,15 @@ class Cli:
                     continue
                 body = line[len(prefix):]
             else:
-                body = line
+                prefix, body = "", line
             key, eq, value = body.partition("=")
             key = key.strip()
             if key.startswith("--"):
                 key = key[2:]
             if not eq or not key:
                 continue
+            if prefix in self._config_strict and not self._selected._find(key, False):
+                raise _ParseError(f"Unknown config key '{key}' (prefix {prefix} is strict) at {path}:{number}")
             self._config[key] = (value.strip(), directory)
         stack.discard(path)
 
@@ -1524,7 +1537,8 @@ class Cli:
                 "schema": _rule_schema(o.rule, self.root, f"--{o.long}"), "secret": o.secret,
                 "dynamic": o.completer is not None,
             } for o in self._options],
-            **({} if self._parent else {"config": {"option": self._config_option, "prefixes": list(self._config_prefixes)}
+            **({} if self._parent else {"config": {"option": self._config_option, "prefixes": list(self._config_prefixes),
+                                                     "strict": list(self._config_strict)}
                                         if self._config_option else None}),
             "requiredCommands": [{"command": c, "description": d, "installHint": h} for c, d, h in self._commands],
             "effects": self._effects,

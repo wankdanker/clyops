@@ -160,7 +160,7 @@ fn commands() {
 
 #[test]
 fn role_registration_errors_panic() {
-    let cases: [(&str, fn()); 4] = [
+    let cases: [(&str, fn()); 5] = [
         ("Invalid role name '7up'", || {
             Cli::new().role("7up", "out", "X", "");
         }),
@@ -169,6 +169,9 @@ fn role_registration_errors_panic() {
         }),
         ("Unknown role direction 'both'", || {
             Cli::new().role("log", "both", "X", "");
+        }),
+        ("Strict config prefix 'x:' is not a config prefix", || {
+            Cli::new().config("config", "a:").config_strict("x:");
         }),
         ("Duplicate role 'log'", || {
             let mut c = Cli::new();

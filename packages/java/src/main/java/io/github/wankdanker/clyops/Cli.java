@@ -599,6 +599,7 @@ public class Cli {
     private final List<Command> commands = new ArrayList<>();
     private String configOption = "";
     private List<String> configPrefixes = List.of();
+    private List<String> configStrict = List.of();
     private Map<String, List<String>> raw = new HashMap<>();
     private Map<String, List<String>> argRaw = new HashMap<>();
     private Map<String, String> sources = new HashMap<>();
@@ -907,6 +908,24 @@ public class Cli {
         List<String> list = new ArrayList<>();
         for (String p : prefixes.split(",")) if (!p.strip().isEmpty()) list.add(p.strip());
         this.configPrefixes = list;
+        return this;
+    }
+
+    /**
+     * Mark config prefixes (comma-separated, each one of {@link #setConfig}'s) as the program's
+     * own: a key under them that isn't an option is an error (spec section 4).
+     *
+     * @param prefixes the strict prefixes, comma-separated
+     * @return this
+     */
+    public Cli setConfigStrict(String prefixes) {
+        List<String> list = new ArrayList<>();
+        for (String p : prefixes.split(",")) {
+            if (p.strip().isEmpty()) continue;
+            if (!configPrefixes.contains(p.strip())) throw new IllegalArgumentException("Strict config prefix '" + p.strip() + "' is not a config prefix");
+            list.add(p.strip());
+        }
+        this.configStrict = list;
         return this;
     }
 
@@ -1290,7 +1309,9 @@ public class Cli {
         } catch (IOException e) {
             throw new ParseError("Config file not readable: " + path);
         }
-        for (String line : text.split("\n", -1)) {
+        String[] lines = text.split("\n", -1);
+        for (int index = 0; index < lines.length; index++) {
+            String line = lines[index];
             if (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
             String trimmed = line.strip();
             if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
@@ -1307,8 +1328,9 @@ public class Cli {
                 continue;
             }
             String body = line;
+            String prefix = "";
             if (!configPrefixes.isEmpty()) {
-                String prefix = null;
+                prefix = null;
                 for (String p : configPrefixes) {
                     if (line.startsWith(p)) {
                         prefix = p;
@@ -1323,6 +1345,9 @@ public class Cli {
             String key = body.substring(0, eqAt).strip();
             if (key.startsWith("--")) key = key.substring(2);
             if (key.isEmpty()) continue;
+            if (configStrict.contains(prefix) && selected.findOption(key, false) == null) {
+                throw new ParseError("Unknown config key '" + key + "' (prefix " + prefix + " is strict) at " + path + ":" + (index + 1));
+            }
             config.put(key, new ConfigValue(body.substring(eqAt + 1).strip(), dir));
         }
         stack.remove(path);
@@ -1693,6 +1718,7 @@ public class Cli {
                 config = new LinkedHashMap<>();
                 config.put("option", configOption);
                 config.put("prefixes", new ArrayList<>(configPrefixes));
+                config.put("strict", new ArrayList<>(configStrict));
             }
             out.put("config", config);
         }

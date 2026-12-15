@@ -65,7 +65,8 @@ cli.opt "DEST",     "dest",     "",  "optional",  "Destination file",      "File
 cli.opt "EXEC",     "exec",     "",  "optional",  "Program to run",        "Files",      "file:executable"
 cli.opt_array "INCLUDE", "include", "I",          "Include directory",     "Files",      "path"
 
-cli.set_config("config", "demo:,shared:")
+cli.set_config("config", "demo:,shared:,own:")
+cli.set_config_strict("own:")
 cli.set_path_search("config", "conf")
 cli.complete("host", hosts)
 cli.complete("rest", paged_hosts, paged: true)

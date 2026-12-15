@@ -632,7 +632,11 @@
     "option": "config",
     "prefixes": [
       "demo:",
-      "shared:"
+      "shared:",
+      "own:"
+    ],
+    "strict": [
+      "own:"
     ]
   },
   "requiredCommands": [

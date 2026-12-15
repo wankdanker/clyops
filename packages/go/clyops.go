@@ -848,6 +848,7 @@ type Cli struct {
 	commands            []command
 	configOption        string
 	configPrefixes      []string
+	configStrict        []string
 	raw                 map[string][]string // option long -> value(s)
 	argRaw              map[string][]string
 	argSet              map[string]bool
@@ -1158,6 +1159,22 @@ func (c *Cli) SetConfig(option, prefixes string) *Cli {
 		if p = strings.TrimSpace(p); p != "" {
 			c.configPrefixes = append(c.configPrefixes, p)
 		}
+	}
+	return c
+}
+
+// SetConfigStrict marks config prefixes (comma-separated, each one of SetConfig's) as the
+// program's own: a key under them that isn't an option is an error (spec section 4).
+func (c *Cli) SetConfigStrict(prefixes string) *Cli {
+	c.configStrict = nil
+	for _, p := range strings.Split(prefixes, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if !slices.Contains(c.configPrefixes, p) {
+			panic("clyops: Strict config prefix '" + p + "' is not a config prefix")
+		}
+		c.configStrict = append(c.configStrict, p)
 	}
 	return c
 }
@@ -1677,7 +1694,7 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 	if err != nil {
 		panic(parseError("Config file not readable: " + path))
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for n, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSuffix(line, "\r")
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
@@ -1698,12 +1715,12 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 			c.readConfig(target, depth+1, stack)
 			continue
 		}
-		body := line
+		body, prefix := line, ""
 		if len(c.configPrefixes) > 0 {
 			found := false
 			for _, p := range c.configPrefixes {
 				if strings.HasPrefix(line, p) {
-					body, found = line[len(p):], true
+					body, prefix, found = line[len(p):], p, true
 					break
 				}
 			}
@@ -1715,6 +1732,9 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 		key = strings.TrimPrefix(strings.TrimSpace(key), "--")
 		if !eq || key == "" {
 			continue
+		}
+		if slices.Contains(c.configStrict, prefix) && c.findSel(key) == nil {
+			panic(parseError(fmt.Sprintf("Unknown config key '%s' (prefix %s is strict) at %s:%d", key, prefix, path, n+1)))
 		}
 		c.config[key] = configValue{strings.TrimSpace(value), dir}
 	}
@@ -2264,6 +2284,7 @@ type schemaCommand struct {
 type schemaConfig struct {
 	Option   string   `json:"option"`
 	Prefixes []string `json:"prefixes"`
+	Strict   []string `json:"strict"`
 }
 
 type schemaBody struct {
@@ -2299,7 +2320,7 @@ func (c *Cli) JSONSchema() string {
 	body := c.schemaBody()
 	var config *schemaConfig
 	if c.configOption != "" {
-		config = &schemaConfig{c.configOption, append([]string{}, c.configPrefixes...)}
+		config = &schemaConfig{c.configOption, append([]string{}, c.configPrefixes...), append([]string{}, c.configStrict...)}
 	}
 	body.Config = &config
 	return jsonIndent(schema{1, c.Name, body})

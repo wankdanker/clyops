@@ -110,7 +110,8 @@ int main(int argc, char** argv) {
     clyops_opt(cli, "EXEC",     "exec",     "optional",                     .description = "Program to run",        .group = "Files",      .rule = "file:executable");
     clyops_opt_array(cli, "INCLUDE", "include",          .short_name = 'I', .description = "Include directory",     .group = "Files",      .rule = "path");
 
-    clyops_config(cli, "config", "demo:,shared:");
+    clyops_config(cli, "config", "demo:,shared:,own:");
+    clyops_config_strict(cli, "own:");
     clyops_path_search(cli, "config", "conf");
     clyops_complete(cli, "host", hosts, NULL);
     clyops_complete_paged(cli, "rest", paged_hosts, NULL);

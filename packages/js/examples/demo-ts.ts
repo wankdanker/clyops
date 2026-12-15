@@ -66,7 +66,8 @@ cli.opt('DEST',     'dest',     '',  'optional',  'Destination file',      'File
 cli.opt('EXEC',     'exec',     '',  'optional',  'Program to run',        'Files',      'file:executable');
 cli.optArray('INCLUDE', 'include', 'I',           'Include directory',     'Files',      'path');
 
-cli.setConfig('config', 'demo:,shared:');
+cli.setConfig('config', 'demo:,shared:,own:');
+cli.setConfigStrict('own:');
 cli.setPathSearch('config', 'conf');
 cli.complete('host', hosts);
 cli.complete('rest', pagedHosts, { paged: true });

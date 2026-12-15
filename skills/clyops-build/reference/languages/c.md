@@ -33,7 +33,7 @@ clyops_arg_variadic(cli, NAME, .description = "...", .rule = "...");
 ```
 
 Metadata: `clyops_root`, `clyops_description`, `clyops_epilog`,
-`clyops_config(cli, option, prefixes)`, `clyops_path_search(cli, long, dirs)`,
+`clyops_config(cli, option, prefixes)`, `clyops_config_strict(cli, prefixes)`, `clyops_path_search(cli, long, dirs)`,
 `clyops_complete(cli, name, fn, userdata)` (completion values, §9.2; `fn` is a
 `clyops_completer_t`, `int fn(const clyops_complete_request_t* req, clyops_values_t* out, void* userdata)`
 with `req->words`, `nwords`, `prefix`, `limit`, `offset`; adds with `clyops_values_add(out, value)`

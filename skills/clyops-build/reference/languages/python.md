@@ -24,7 +24,7 @@ cli.arg_variadic(NAME, description, rule="")
 ```
 
 `group` and `rule` can be positional or keyword arguments. Metadata:
-`set_description`, `set_epilog`, `set_config(option, prefixes)`,
+`set_description`, `set_epilog`, `set_config(option, prefixes)`, `set_config_strict(prefixes)`,
 `set_path_search(long, dirs)`,
 `complete(name, lambda request: [...], paged=False)` (completion values, §9.2;
 `request` has `words`, `prefix`, `limit`, `offset`; `paged=True` means the

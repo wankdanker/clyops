@@ -2257,6 +2257,82 @@
     }
   },
   {
+    "name": "config strict prefix applies known keys",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "own:count=4\nown:--port=9000\ndemo:unknown=ignored\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "COUNT": 4,
+        "PORT": 9000
+      },
+      "sources": {
+        "count": "config",
+        "port": "config"
+      }
+    }
+  },
+  {
+    "name": "config strict prefix rejects an unknown key",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "# comment\n\nown:count=4\nown:cuont=5\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Unknown config key 'cuont' (prefix own: is strict) at {tmp}/main.conf:4"
+      ]
+    }
+  },
+  {
+    "name": "config strict prefix applies to included files",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "demo:count=2\n@include inc/own.conf\n",
+      "inc/own.conf": "\r\nown:--colour=never\r\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Unknown config key 'colour' (prefix own: is strict) at {tmp}/inc/own.conf:2"
+      ]
+    }
+  },
+  {
+    "name": "config strict prefix error even when the cli sets the key",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf",
+      "--count",
+      "2"
+    ],
+    "files": {
+      "main.conf": "own:nope=1\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Unknown config key 'nope' (prefix own: is strict) at {tmp}/main.conf:1"
+      ]
+    }
+  },
+  {
     "name": "config crlf line endings",
     "args": [
       "in.txt",

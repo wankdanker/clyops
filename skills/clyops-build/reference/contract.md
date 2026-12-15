@@ -158,7 +158,9 @@ Register an option (usually `optional`, rule `path`) and `config(option,
 (relative to the including file, depth 10, cycles are errors; later lines
 override earlier ones); `@include? PATH` skips a missing file. Keys are long
 names (leading `--` stripped); unknown keys are ignored so several programs can
-share one file. Path `disabled` or empty skips loading; a missing file is an
+share one file. `configStrict(prefixes)` (opt-in) marks prefixes that are the
+program's own: an unknown key under them is an error naming the file and line,
+and the schema's `config.strict` lists them. Path `disabled` or empty skips loading; a missing file is an
 error.
 
 ## Validation rules (§5)

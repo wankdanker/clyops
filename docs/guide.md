@@ -123,7 +123,10 @@ line-oriented: `send:port=443`, with `@include relative-file` for includes (late
 lines override earlier ones) and `@include? relative-file` for one that may be
 missing, such as a local override file. Prefixes
 select the program's keys; keys that aren't option names are ignored, so several
-programs can share one file. `--help-json-schema` reports the declaration as
+programs can share one file. To catch misspelled keys, mark the prefixes that are
+the program's own as strict with `cli.setConfigStrict('send:')` (opt-in): an
+unknown key under them is then an error naming the file and line. Keep prefixes
+that several programs read permissive. `--help-json-schema` reports the declaration as
 `config` (`{"option": "config", "prefixes": ["send:"]}`, or `null`), which is
 how `clyops-doc` writes a FILES section.
 

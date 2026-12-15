@@ -73,7 +73,8 @@ fn main() {
     cli.opt("EXEC",     "exec",     "",  "optional",  "Program to run").group("Files").rule("file:executable");
     cli.opt_array("INCLUDE", "include", "I",          "Include directory").group("Files").rule("path");
 
-    cli.config("config", "demo:,shared:");
+    cli.config("config", "demo:,shared:,own:");
+    cli.config_strict("own:");
     cli.path_search("config", "conf");
     cli.complete("host", hosts);
     cli.complete_paged("rest", paged_hosts);

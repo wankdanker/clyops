@@ -662,6 +662,7 @@ var Cli = class _Cli {
   commands = [];
   configOption = "";
   configPrefixes = [];
+  configStrict = [];
   effects = [];
   stdinDecl = null;
   stdoutDecl = null;
@@ -859,6 +860,18 @@ var Cli = class _Cli {
   setConfig(option, prefixes) {
     this.configOption = option;
     this.configPrefixes = prefixes.split(",").map((p) => p.trim()).filter(Boolean);
+    return this;
+  }
+  /**
+   * Mark config prefixes (comma-separated, each one of `setConfig`'s) as the program's own:
+   * a key under them that isn't an option is an error (spec section 4).
+   */
+  setConfigStrict(prefixes) {
+    const strict = prefixes.split(",").map((p) => p.trim()).filter(Boolean);
+    for (const p of strict) {
+      if (!this.configPrefixes.includes(p)) throw new Error(`Strict config prefix '${p}' is not a config prefix`);
+    }
+    this.configStrict = strict;
     return this;
   }
   /** Declare an external executable required at parse time; description and install hint explain a missing dependency. */
@@ -1229,7 +1242,8 @@ var Cli = class _Cli {
     } catch {
       return `Config file not readable: ${file}`;
     }
-    for (const line of text.split("\n").map((l) => l.replace(/\r$/, ""))) {
+    for (const [index, raw] of text.split("\n").entries()) {
+      const line = raw.replace(/\r$/, "");
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
       const include = /^\s*@include(\?)?\s+(.+)$/.exec(line);
@@ -1241,16 +1255,20 @@ var Cli = class _Cli {
         continue;
       }
       let body;
+      let prefix = "";
       if (this.configPrefixes.length === 0) body = line;
       else {
-        const prefix = this.configPrefixes.find((p) => line.startsWith(p));
-        if (prefix !== void 0) body = line.slice(prefix.length);
+        const found = this.configPrefixes.find((p) => line.startsWith(p));
+        if (found !== void 0) [body, prefix] = [line.slice(found.length), found];
       }
       if (body === void 0) continue;
       const eq = body.indexOf("=");
       if (eq < 0) continue;
       const key = body.slice(0, eq).trim().replace(/^--/, "");
       if (!key) continue;
+      if (this.configStrict.includes(prefix) && !this.selected.findOption(key, false)) {
+        return `Unknown config key '${key}' (prefix ${prefix} is strict) at ${file}:${index + 1}`;
+      }
       this.configValues.set(key, { value: body.slice(eq + 1).trim(), dir });
     }
     stack.delete(file);
@@ -1534,7 +1552,7 @@ var Cli = class _Cli {
         secret: o.secret,
         dynamic: o.completer !== void 0
       })),
-      ...this.parent ? {} : { config: this.configOption ? { option: this.configOption, prefixes: this.configPrefixes } : null },
+      ...this.parent ? {} : { config: this.configOption ? { option: this.configOption, prefixes: this.configPrefixes, strict: this.configStrict } : null },
       requiredCommands: this.commands.map((c) => ({ command: c.command, description: c.description, installHint: c.installHint })),
       effects: this.effects,
       constraints: this.constraints,

@@ -226,7 +226,7 @@ typedef struct {
 
 struct clyops {
     char *name, *root, *cwd, *root_abs, *description, *epilog, *config_option;
-    svec prefixes;
+    svec prefixes, strict;
     opt_t* opts;
     size_t nopts, capopts;
     arg_t* args;
@@ -336,7 +336,7 @@ void clyops_free(clyops_t* cli) {
     for (size_t i = 0; i < cli->nkids; i++) clyops_free(cli->kids[i]);
     free(cli->kids); free(cli->chain); sv_free(&cli->words);
     free(cli->opts); free(cli->args); free(cli->cfg);
-    sv_free(&cli->cmds); sv_free(&cli->cmd_desc); sv_free(&cli->cmd_hint); sv_free(&cli->prefixes); sv_free(&cli->detail);
+    sv_free(&cli->cmds); sv_free(&cli->cmd_desc); sv_free(&cli->cmd_hint); sv_free(&cli->prefixes); sv_free(&cli->strict); sv_free(&cli->detail);
     sv_free(&cli->effects); sv_free(&cli->con_type); sv_free(&cli->con_opts);
     free(cli->stdin_desc); free(cli->stdin_type); free(cli->stdout_desc); free(cli->stdout_type); free(cli->word);
     free(cli->name); free(cli->root); free(cli->cwd); free(cli->root_abs);
@@ -365,6 +365,26 @@ void clyops_config(clyops_t* cli, const char* option, const char* prefixes) {
         size_t n = comma ? (size_t)(comma - p) : strlen(p);
         char* item = trim_dup(p, n);
         if (*item) sv_push(&cli->prefixes, item); else free(item);
+        if (!comma) break;
+        p = comma + 1;
+    }
+}
+
+static int sv_has(const svec* v, const char* s) {
+    for (size_t i = 0; i < v->len; i++)
+        if (streq(v->v[i], s)) return 1;
+    return 0;
+}
+
+void clyops_config_strict(clyops_t* cli, const char* prefixes) {
+    sv_clear(&cli->strict);
+    const char* p = prefixes ? prefixes : "";
+    while (1) {
+        const char* comma = strchr(p, ',');
+        size_t n = comma ? (size_t)(comma - p) : strlen(p);
+        char* item = trim_dup(p, n);
+        if (*item && !sv_has(&cli->prefixes, item)) clyops_die(2, "Strict config prefix '%s' is not a config prefix", item);
+        if (*item) sv_push(&cli->strict, item); else free(item);
         if (!comma) break;
         p = comma + 1;
     }
@@ -1170,12 +1190,13 @@ static int read_config(clyops_t* cli, const char* path, int depth, svec* stack) 
     size_t cap = 0;
     ssize_t n;
     int ok = 1;
+    size_t number = 0;
     while (ok && (n = getline(&line, &cap, f)) >= 0) {
+        number++;
         while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
         const char* t = line;
         while (isspace((unsigned char)*t)) t++;
         if (!*t || *t == '#') continue;
-        /* `@include?` skips a file that isn't there. */
         int optional = starts(t, "@include?");
         if (starts(t, "@include") && isspace((unsigned char)t[8 + optional])) {
             const char* rest = t + 8 + optional;
@@ -1194,10 +1215,11 @@ static int read_config(clyops_t* cli, const char* path, int depth, svec* stack) 
             continue;
         }
         const char* body = line;
+        const char* prefix = "";
         if (cli->prefixes.len) {
             body = NULL;
             for (size_t i = 0; i < cli->prefixes.len && !body; i++)
-                if (starts(line, cli->prefixes.v[i])) body = line + strlen(cli->prefixes.v[i]);
+                if (starts(line, cli->prefixes.v[i])) body = line + strlen(prefix = cli->prefixes.v[i]);
             if (!body) continue;
         }
         const char* eq = strchr(body, '=');
@@ -1205,6 +1227,12 @@ static int read_config(clyops_t* cli, const char* path, int depth, svec* stack) 
         char* key = trim_dup(body, (size_t)(eq - body));
         if (starts(key, "--")) memmove(key, key + 2, strlen(key) - 1);
         if (!*key) { free(key); continue; }
+        if (sv_has(&cli->strict, prefix) && !chain_find(cli, key, 0)) {
+            set_error(cli, fmt("Unknown config key '%s' (prefix %s is strict) at %s:%zu", key, prefix, path, number));
+            free(key);
+            ok = 0;
+            break;
+        }
         put_cfg(cli, key, trim_dup(eq + 1, strlen(eq + 1)), dir);
     }
     free(line);
@@ -2125,6 +2153,8 @@ static void schema_node(sbuf* b, const clyops_t* cli, const char* root) {
             json_str(b, cli->config_option);
             sb_put(b, ", \"prefixes\": ");
             json_list(b, (const char* const*)cli->prefixes.v, cli->prefixes.len);
+            sb_put(b, ", \"strict\": ");
+            json_list(b, (const char* const*)cli->strict.v, cli->strict.len);
             sb_putc(b, '}');
         }
         sb_putc(b, ',');

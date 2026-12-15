@@ -74,7 +74,8 @@ clyops_opt       DEST     dest     "" optional "Destination file"      Files    
 clyops_opt       EXEC     exec     "" optional "Program to run"        Files      "file:executable"
 clyops_opt_array INCLUDE  include  I           "Include directory"     Files      path
 
-clyops_config      config "demo:,shared:"
+clyops_config      config "demo:,shared:,own:"
+clyops_config_strict own:
 clyops_path_search config conf
 clyops_complete host demo_hosts
 clyops_complete rest demo_paged_hosts paged

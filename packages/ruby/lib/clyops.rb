@@ -691,6 +691,7 @@ module Clyops
       @commands = []
       @config_option = ""
       @config_prefixes = []
+      @config_strict = []
       @raw = {}
       @arg_raw = {}
       @sources = {}
@@ -843,6 +844,19 @@ module Clyops
     def set_config(option, prefixes)
       @config_option = option
       @config_prefixes = prefixes.split(",").map(&:strip).reject(&:empty?)
+      self
+    end
+
+    # Mark config prefixes (comma-separated, each one of set_config's) as the program's own:
+    # a key under them that isn't an option is an error (spec section 4).
+    # @param prefixes [String] The prefixes value.
+    # @return [Clyops::Cli] this CLI or the new child command.
+    def set_config_strict(prefixes)
+      strict = prefixes.split(",").map(&:strip).reject(&:empty?)
+      strict.each do |p|
+        raise DefinitionError, "Strict config prefix '#{p}' is not a config prefix" unless @config_prefixes.include?(p)
+      end
+      @config_strict = strict
       self
     end
 
@@ -1319,7 +1333,7 @@ module Clyops
             "schema" => Clyops.rule_schema(o.rule, @root, "--#{o.long}"), "secret" => o.secret,
             "dynamic" => !o.completer.nil? }
         end,
-        **(@parent ? {} : { "config" => @config_option.empty? ? nil : { "option" => @config_option, "prefixes" => @config_prefixes.dup } }),
+        **(@parent ? {} : { "config" => @config_option.empty? ? nil : { "option" => @config_option, "prefixes" => @config_prefixes.dup, "strict" => @config_strict.dup } }),
         "requiredCommands" => @commands.map { |c, d, h| { "command" => c, "description" => d, "installHint" => h } },
         "effects" => @effects,
         "constraints" => @constraints,
@@ -1626,7 +1640,7 @@ module Clyops
       rescue SystemCallError
         raise ParseError, "Config file not readable: #{path}"
       end
-      text.split("\n", -1).each do |line|
+      text.split("\n", -1).each_with_index do |line, index|
         line = line.delete_suffix("\r")
         trimmed = line.strip
         next if trimmed.empty? || trimmed.start_with?("#")
@@ -1643,6 +1657,7 @@ module Clyops
           next
         end
         body = line
+        prefix = ""
         unless @config_prefixes.empty?
           prefix = @config_prefixes.find { |p| line.start_with?(p) }
           next if prefix.nil?
@@ -1652,6 +1667,9 @@ module Clyops
         key, eq, value = body.partition("=")
         key = key.strip.delete_prefix("--")
         next if eq.empty? || key.empty?
+        if @config_strict.include?(prefix) && !@selected.find_option(key, false)
+          raise ParseError, "Unknown config key '#{key}' (prefix #{prefix} is strict) at #{path}:#{index + 1}"
+        end
 
         @config[key] = [value.strip, dir]
       end

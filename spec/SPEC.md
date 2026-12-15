@@ -75,6 +75,10 @@ resolves to a list.
 * `description`, `epilog`: help text before the arguments / after the options.
 * `config(option, prefixes)`: the named option holds a config file path;
   `prefixes` is a comma-separated list of line prefixes (section 4).
+* `configStrict(prefixes)`: a comma-separated list of the config prefixes that
+  are the program's own, so a key under them must be one of its options
+  (section 4). Each must be one of `config`'s prefixes, so `config` comes first.
+  Each call replaces the list.
 * `requireCommand(command, description, installHint)`: an external program
   that must be on `PATH`.
 * `pathSearch(long, dirs)`: fallback directories for bare relative values of a
@@ -121,7 +125,8 @@ of the level (`Unknown option or argument 'NAME' for complete`) or for a flag
 (`Cannot mix commands and positional arguments`), a role name
 not matching the pattern (`Invalid role name 'R'`), a role registered twice on
 a level (`Duplicate role 'R'`) or a direction other than `in` or `out`
-(`Unknown role direction 'D'`) is a programming error,
+(`Unknown role direction 'D'`) or a strict config prefix that isn't a config
+prefix (`Strict config prefix 'P' is not a config prefix`) is a programming error,
 reported at registration time in the language's usual way (exception, panic, or
 a message and exit status 2 in Bash and C), e.g. `Unknown validation rule 'R'
 for --NAME`.
@@ -295,7 +300,13 @@ Later lines override earlier ones, so values after an `@include` override the
 included file and values before it are overridden by it.
 
 Keys that are not registered long option names are ignored, which lets several
-programs share one file through different prefixes. A key sets an option only
+programs share one file through different prefixes. Strictness is opt-in: a
+prefix the program declares strict (`configStrict`, 1.3) is its own, so a key under it that isn't
+an option is an error, wherever it is in the include chain: `Unknown config key
+'KEY' (prefix PREFIX is strict) at FILE:LINE`, with `KEY` as read (without a
+leading `--`) and `LINE` counted from 1. Use a strict prefix for one program's
+own keys, where a misspelled key would otherwise do nothing, and keep prefixes
+several programs read permissive. A key sets an option only
 if the command line did not set it. Array options receive a one-element list.
 
 The config path is the config option's command-line value, else its
@@ -534,6 +545,9 @@ of the option holding its path and `prefixes` the line prefixes in the order
 given (empty when every line is read), or `null` when the program declares
 none. It is the program's alone, so commands don't have it; a consumer reading
 the output of an older version without `config` treats it as `null`.
+`strict` lists the strict prefixes (1.3) in the order given, empty when there
+are none; a consumer reading the output of an older version without it treats
+it as empty.
 `effects` lists the declared effects (1.3) in the order given; `constraints`
 the relationships (1.6) in registration order, `type` being `exclusive`,
 `requires` or `oneOf` and `options` the long names; `stdin` and `stdout` are
@@ -1256,3 +1270,109 @@ skips every record whose `key` has a line with status `ok`, appending new
 lines to the report instead of replacing it. Records edited, added or moved
 since are matched by what they run, so only the changed or failed ones run
 again.
+
+## 17. Config files tool (`clyops-config`)
+
+`clyops-config` reads and edits config files (section 4) without running the
+programs that read them: one Rust binary, so scripts on hosts without Node can
+use it. The Bash library wraps it (`clyops_config_*`). Its commands:
+
+```
+clyops-config resolve FILE [PREFIX...] [--schema FILE | --tool PROGRAM] [--json]
+clyops-config check   FILE PREFIX... (--schema FILE | --tool PROGRAM) [--strict PREFIX]... [--json]
+clyops-config set     FILE KEY=VALUE [--in TOP]
+clyops-config unset   FILE KEY [--in TOP]
+clyops-config argv    FILE PREFIX... (--schema FILE | --tool PROGRAM) [--env]
+```
+
+`--schema FILE` reads a `--help-json-schema` document (`-` for stdin);
+`--tool PROGRAM` runs `PROGRAM --help-json-schema`. Only the schema's top level
+is used: its `options`, and `config` when it has one. A validation rule the
+library doesn't know is treated as no rule. Errors go to stderr; the exit
+status is 0 on success, 1 for a failed check or a value refused, and 2 for a
+usage error.
+
+**Reading.** Files are read as section 4 reads them: includes in place,
+`@include?` skipped when nothing is at its path, the same errors. A line's
+*prefix* and *key* depend on the mode:
+
+* **Program mode** (one or more `PREFIX`es): a line belongs to the first
+  `PREFIX` it starts with and is skipped otherwise, exactly as a program
+  declared with those prefixes reads it. Keys are not kept apart by prefix, so
+  `matcher:x` then `matcher-serve:x` is one key `x`, set by the later line.
+* **Grouped mode** (no `PREFIX`): every `KEY=VALUE` line is read, its prefix
+  being the text up to and including the first `:` before the `=`, or `""`
+  when there is none. Each prefix is resolved on its own.
+
+The key is the trimmed text between the prefix and the first `=`, without a
+leading `--`; the value is the trimmed rest. The last line for a key wins.
+
+**resolve** prints the effective values. Text output is one `KEY=VALUE` line
+per key, sorted by key; in grouped mode the key is written with its prefix
+(`matcher:x=1`). Values can't hold a newline, so each line is one value. With
+`--json`:
+
+```json
+{"values": {"x": {"value": "1", "prefix": "matcher:", "file": "/etc/a.cfg", "line": 3}},
+ "include": {"file": "/etc/top.cfg", "includes": [
+   {"file": "/etc/a.cfg", "line": 1, "optional": false, "missing": false, "includes": []}]}}
+```
+
+In grouped mode `values` is keyed by prefix first: `{"matcher:": {"x": {...}}}`.
+`file` is an absolute path and `line` counts from 1. `include` is the include
+tree in reading order: each `@include` or `@include?` line, with its absolute
+target, and `missing: true` for an `@include?` that was skipped. Given a schema,
+the value of each key naming a secret option (1.5) is written `***`, in text
+and JSON.
+
+**check** reads in program mode and reports, in file order:
+
+* `unknown`: a key that isn't an option of the schema, under a strict prefix
+  (the schema's `config.strict` and every `--strict PREFIX`);
+* `ignored`: the same under any other prefix, which the program ignores;
+* `invalid`: a value its option's validation rule (section 5), or a flag's
+  boolean words, refuses. Every line is checked, not only the winning one.
+  Relative paths are resolved against the defining file's directory first;
+* `overridden`: a line a later line for the same key replaces (in program mode,
+  under any of the prefixes), naming the line that replaces it.
+
+Text output is one line per finding, `FILE:LINE: KIND: MESSAGE`, for example
+`/etc/a.cfg:4: unknown: store-linear-reaper-intervall-ms is not an option (prefix matcher-serve: is strict)`.
+With `--json` it is an array of `{"kind", "error", "prefix", "key", "file",
+"line", "message"}`, `error` being true for `unknown` and `invalid`. The exit
+status is 1 when any finding is an error.
+
+**set** makes `FILE` hold `KEY=VALUE`, written exactly as given (`set
+/etc/a.cfg matcher-serve:store-shards=4`). `KEY` is a prefix and a key, or a
+bare key for a file read without prefixes; `--key` and `key` are the same key.
+Only `FILE` changes, and only one line: the last line in `FILE` with the same
+prefix and key is replaced, or, when there is none, the line is appended.
+Comments, blank lines, order and `@include` lines stay as they were. `FILE` is
+created when it doesn't exist (not its directory). A value holding a newline
+or a carriage return, or starting or ending with whitespace, is refused, since
+section 4 couldn't read it back; so is a key holding `=`.
+
+**unset** removes every line in `FILE` with the same prefix and key, and
+nothing else; removing nothing is not an error.
+
+Both write atomically: a temporary file in the same directory, renamed over
+`FILE`, keeping its mode and, where permitted, its owner and group (an error
+otherwise). A `FILE` that is a symlink is edited at its target. With `--in
+TOP`, the stack `FILE` belongs to is resolved from `TOP` (grouped mode) after
+the write, and a warning names the line that still wins for that prefix and
+key when it isn't the one `set` wrote, or the line that still sets it after
+`unset` (`warning: matcher:x is overridden by /run/top.cfg:12`). Without
+`--in`, `TOP` is `FILE` itself.
+
+**argv** turns a prefix list into a command line for a program that reads its
+own options from its command line rather than from these config files. The
+keys resolved in program mode become JSON input (section 13), each value a
+string, a list of one for an array option, and the input goes through
+`toArgv` with the schema. Keys naming the schema's config option, or an
+option whose `role` is `config-file` or `config-json`, are left out. A key that
+is no option is an error, and so is a value `toArgv` refuses. The words are
+written NUL-terminated (each followed by a NUL byte), without the program's
+name. Secret options never appear in the words: when there are any, a note on
+stderr says to run `argv --env`, which instead writes `NAME=VALUE` entries,
+NUL-terminated, for the secret options, `NAME` being the option's `env` (8). A
+secret option whose `env` is null or empty is an error.

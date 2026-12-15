@@ -24,6 +24,7 @@ the tool.
 | `clyops_arg_variadic` | `NAME description [rule]` (`NAME` becomes an array) |
 | `clyops_name`, `clyops_description`, `clyops_epilog`, `clyops_root` | text |
 | `clyops_config` | `option prefix[,prefix…]` |
+| `clyops_config_strict` | `prefix[,prefix…]` (each one of `clyops_config`'s) |
 | `clyops_path_search` | `long dir[:dir…]` |
 | `clyops_complete` | `name function [paged]`: the function prints values, one per line; its arguments are the words typed, with `CLYOPS_COMPLETE_PREFIX`/`_LIMIT`/`_OFFSET` set (§9.2) |
 | `clyops_require_command` | `command description [install-hint]` |

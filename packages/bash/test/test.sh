@@ -101,6 +101,9 @@ check "sibling commands may reuse option names" "seed|5" "$(run '
 check "commands and positional arguments do not mix" "Cannot mix commands and positional arguments" "$(run '
     clyops_arg X "X"; clyops_command c "C"' | sed 's/.*\] //')"
 
+check "a strict config prefix must be a config prefix" "Strict config prefix 'x:' is not a config prefix" "$(run '
+    clyops_opt C config c optional "C"; clyops_config config "a:"; clyops_config_strict x:' | sed 's/.*\] //')"
+
 check "role registration errors" "Invalid role name '7up'|Invalid role name 'a:b'|Unknown role direction 'both'|Duplicate role 'log'" "$(
     for reg in 'clyops_role 7up out X' 'clyops_role a:b out X' 'clyops_role log both X' \
         'clyops_role log out X; clyops_role log in Y'; do

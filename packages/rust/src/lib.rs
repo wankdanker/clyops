@@ -1142,6 +1142,7 @@ pub struct Cli {
     commands: Vec<(String, String, String)>,
     config_option: String,
     config_prefixes: Vec<String>,
+    config_strict: Vec<String>,
     raw: HashMap<String, Raw>,
     arg_raw: HashMap<String, Raw>,
     sources: HashMap<String, &'static str>,
@@ -1185,6 +1186,7 @@ impl Cli {
             commands: Vec::new(),
             config_option: String::new(),
             config_prefixes: Vec::new(),
+            config_strict: Vec::new(),
             raw: HashMap::new(),
             arg_raw: HashMap::new(),
             sources: HashMap::new(),
@@ -1434,6 +1436,19 @@ impl Cli {
     pub fn config(&mut self, option: &str, prefixes: &str) -> &mut Self {
         self.config_option = option.into();
         self.config_prefixes = prefixes.split(',').map(str::trim).filter(|p| !p.is_empty()).map(String::from).collect();
+        self
+    }
+
+    /// Mark config prefixes (comma-separated, each one of [`Cli::config`]'s) as the program's
+    /// own: a key under them that isn't an option is an error (spec section 4).
+    pub fn config_strict(&mut self, prefixes: &str) -> &mut Self {
+        let strict: Vec<String> = prefixes.split(',').map(str::trim).filter(|p| !p.is_empty()).map(String::from).collect();
+        for p in &strict {
+            if !self.config_prefixes.contains(p) {
+                panic!("Strict config prefix '{p}' is not a config prefix");
+            }
+        }
+        self.config_strict = strict;
         self
     }
 
@@ -1879,7 +1894,7 @@ impl Cli {
         let dir = dirname(path);
         let text = std::fs::read_to_string(path).map_err(|_| format!("Config file not readable: {path}"))?;
         let include = re(r"^\s*@include(\?)?\s+(.+)$");
-        for line in text.split('\n') {
+        for (index, line) in text.split('\n').enumerate() {
             let line = line.strip_suffix('\r').unwrap_or(line);
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -1901,17 +1916,20 @@ impl Cli {
                 self.read_config(&target, depth + 1, stack)?;
                 continue;
             }
-            let body = if self.config_prefixes.is_empty() {
-                line
+            let (prefix, body) = if self.config_prefixes.is_empty() {
+                ("", line)
             } else {
                 match self.config_prefixes.iter().find(|p| line.starts_with(p.as_str())) {
-                    Some(p) => &line[p.len()..],
+                    Some(p) => (p.as_str(), &line[p.len()..]),
                     None => continue,
                 }
             };
             let Some((key, value)) = body.split_once('=') else { continue };
             let key = key.trim();
             let key = key.strip_prefix("--").unwrap_or(key);
+            if !key.is_empty() && self.config_strict.iter().any(|p| p == prefix) && self.chain_find(key).is_none() {
+                return Err(format!("Unknown config key '{key}' (prefix {prefix} is strict) at {path}:{}", index + 1));
+            }
             if !key.is_empty() {
                 self.config.insert(key.to_string(), (value.trim().to_string(), dir.clone()));
             }
@@ -2466,6 +2484,7 @@ impl Cli {
                 Json::Obj(vec![
                     ("option", s(&self.config_option)),
                     ("prefixes", Json::Arr(self.config_prefixes.iter().map(|p| s(p)).collect())),
+                    ("strict", Json::Arr(self.config_strict.iter().map(|p| s(p)).collect())),
                 ])
             };
             let at = fields.iter().position(|(k, _)| *k == "options").map_or(fields.len(), |i| i + 1);
