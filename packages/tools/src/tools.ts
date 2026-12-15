@@ -230,10 +230,13 @@ export async function watchTools(
   } = {},
 ): Promise<ToolsWatcher> {
   const load = () => loadTools(root, { name: opts.name, filter: opts.filter, onError: opts.onError, concurrency: opts.concurrency, timeoutMs: opts.timeoutMs, schemas: opts.schemas });
-  let loaded = await load();
   let timer: NodeJS.Timeout | undefined;
-  // Reloads run one at a time; a change during one schedules another.
-  let running: Promise<void> = Promise.resolve();
+  let loaded!: Awaited<ReturnType<typeof load>>;
+  // Watch before the first load, so a change made while it probes (or just after it,
+  // before a macOS FSEvents stream has started) still schedules a reload.
+  const first = load().then((l) => { loaded = l; });
+  // Reloads run one at a time, after the first load; a change during one schedules another.
+  let running: Promise<void> = first.catch(() => {});
   const reload = () => {
     running = running.then(async () => {
       try {
@@ -248,10 +251,17 @@ export async function watchTools(
       }
     });
   };
-  const watcher = watch(loaded.tree.dir, { recursive: true }, () => {
+  const watcher = watch(discover(root, { name: opts.name }).dir, { recursive: true }, () => {
     clearTimeout(timer);
     timer = setTimeout(reload, opts.debounceMs ?? 250);
   });
+  try {
+    await first;
+  } catch (err) {
+    clearTimeout(timer);
+    watcher.close();
+    throw err;
+  }
   return {
     current: () => loaded,
     close: () => {

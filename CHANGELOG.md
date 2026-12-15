@@ -5,6 +5,14 @@ section here.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
+`clyops-config` resolves, checks and edits config files without running the programs that read
+them, and Bash scripts get it as `clyops_config_*`. Config files gain optional includes
+(`@include?`) and opt-in strict prefixes, and `optionEnv` sets which environment variable an
+option reads, or none. A config file that exists but can't be read is now an error in every
+language.
+
 ### Added
 
 - `optionEnv(long, NAME)` in every language (`setOptionEnv`, `set_option_env`, `option_env`,
@@ -28,6 +36,9 @@ section here.
 
 ### Fixed
 
+- `watchTools` (clyops-tools, so the API and MCP servers' tool reloading) starts watching
+  before its first load, so a tool added or changed while it loads, or right after it returns
+  on macOS, is no longer missed.
 - A config file that exists but can't be read is now `Config file not readable: PATH` in every
   language. Python, JavaScript and Ruby crashed with a stack trace, Rust, Go, C and Java called it
   not found, and Bash carried on without the file.
