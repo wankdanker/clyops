@@ -318,10 +318,12 @@ function files(config: SchemaConfig, options: SchemaOption[]): Block[] {
   const from = [`--${config.option}`, ...(variable ? [variable] : [])].join(' or ');
   const where = opt?.default ? `, ${opt.default} by default` : '';
   const prefixes = config.prefixes.length ? `, on lines starting with ${config.prefixes.join(' or ')}` : '';
+  const strict = config.strict ?? [];
+  const unknown = strict.length ? ` A key that isn't an option is an error on lines starting with ${strict.join(' or ')}.` : '';
   const example = options.find((o) => o.name !== config.option && o.name !== 'help' && !o.isFlag) ?? options.find((o) => o.name !== config.option && o.name !== 'help');
   return [
     { kind: 'p', text: `The config file is the one named by ${from}${where}, resolved against the current directory. An empty value or disabled skips it; a file that doesn't exist is an error.` },
-    { kind: 'p', text: `It sets options with one key=value per line${prefixes}. The key is an option's long name, with or without the leading --. Blank lines and lines starting with # are ignored, and @include PATH reads another file in place, relative to the one including it. Later lines override earlier ones, and an option given on the command line wins over the file.` },
+    { kind: 'p', text: `It sets options with one key=value per line${prefixes}. The key is an option's long name, with or without the leading --. Blank lines and lines starting with # are ignored, and @include PATH reads another file in place, relative to the one including it; @include? PATH does the same when the file exists and is skipped otherwise. Later lines override earlier ones, and an option given on the command line wins over the file.${unknown}` },
     ...(example ? [{ kind: 'pre' as const, text: `${config.prefixes[0] ?? ''}${example.name}=${example.isFlag ? 'true' : example.default || 'VALUE'}` }] : []),
   ];
 }

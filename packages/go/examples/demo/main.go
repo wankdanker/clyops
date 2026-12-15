@@ -99,8 +99,12 @@ func main() {
 	cli.Opt("EXEC", "exec", "", "optional", "Program to run", "Files", "file:executable")
 	cli.OptArray("INCLUDE", "include", "I", "Include directory", "Files", "path")
 
-	cli.SetConfig("config", "demo:,shared:")
+	cli.SetConfig("config", "demo:,shared:,own:")
+	cli.SetConfigStrict("own:")
 	cli.SetPathSearch("config", "conf")
+	cli.SetOptionEnv("level", "DEMO_LEVEL")
+	cli.SetOptionEnv("quiet", "DEMO_QUIET")
+	cli.SetOptionEnv("notes", "")
 	cli.Complete("host", hosts)
 	cli.CompletePaged("rest", pagedHosts)
 	cli.Exclusive("endpoint", "addr")

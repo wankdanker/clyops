@@ -35,6 +35,9 @@ python3 tools/conformance.py js -k config   # cases whose name contains "config"
   "files": { "demo.conf": "demo:count=5\n" },  // optional, relative to {tmp}
   "dirs": ["data"],                    // optional, created under {tmp}
   "modes": { "bin/tool": "755" },      // optional: chmod (octal) after writing files
+  "symlinks": { "link.conf": "gone.conf" }, // optional: symlink -> target (as written)
+  "unprivileged": true,                // optional: run as an unprivileged user when the
+                                       // runner is root, so file permissions apply
   "cwd": "sub",                        // optional, relative to {tmp}
   "program": "tasks",                  // optional: the commands demo instead of demo
   "fds": { "3": "out", "5": "x\n" },   // optional: open fd 3 for writing and fd 5 for
@@ -57,10 +60,11 @@ python3 tools/conformance.py js -k config   # cases whose name contains "config"
 * name `demo`
 * description: `Demo program for the clyops conformance suite. It registers one of every kind of option and argument so that each implementation can be checked against the same help text, schema and resolved values.`
 * epilog: `Examples:\n  demo in.txt slow a b --tag x --tag y\n  demo in.txt -vc demo.conf`
-* config: option `config`, prefixes `demo:,shared:`
+* config: option `config`, prefixes `demo:,shared:,own:`, strict `own:`
 * required command: `sh`, `POSIX shell`, `install dash`
 * root: `$DEMO_ROOT` when set, else the current directory
 * path search: `config` → `conf`
+* option env: `level` → `DEMO_LEVEL`, `quiet` → `DEMO_QUIET`, `notes` → `""` (none)
 * effects: `idempotent`, `network`
 * stdin: `Lines to process`, `text/plain`; stdout: `The resolved values`, `application/json`
 * relationships: `exclusive(endpoint, addr)`, `requires(dest, src)`

@@ -76,6 +76,7 @@ test('wrapText keeps paragraphs and long words', () => {
 test('registration errors for effects, constraints and commands', () => {
   assert.throws(() => new Cli({ name: 't' }).setEffects('sideways'), /Unknown effect 'sideways'/);
   assert.throws(() => new Cli({ name: 't' }).opt('A', 'a', '', 'flag', 'A').exclusive('a', 'b'), /Unknown option --b in constraint/);
+  assert.throws(() => new Cli({ name: 't' }).opt('A', 'a', '', 'flag', 'A').setOptionEnv('b', ''), /Unknown option --b for optionEnv/);
   assert.throws(() => new Cli({ name: 't' }).arg('x', 'X').command('c', 'C'), /Cannot mix commands and positional arguments/);
   assert.throws(() => { const c = new Cli({ name: 't' }); c.command('c', 'C'); c.arg('x', 'X'); }, /Cannot mix/);
 });
@@ -139,6 +140,7 @@ test('roles: registration errors', () => {
   assert.throws(() => cli().role('7up', 'out', 'X'), /Invalid role name '7up'/);
   assert.throws(() => cli().role('a:b', 'out', 'X'), /Invalid role name 'a:b'/);
   assert.throws(() => cli().role('log', /** @type {any} */ ('both'), 'X'), /Unknown role direction 'both'/);
+  assert.throws(() => cli().setConfig('config', 'a:').setConfigStrict('x:'), /Strict config prefix 'x:' is not a config prefix/);
   assert.throws(() => cli().role('log', 'out', 'X').role('log', 'in', 'Y'), /Duplicate role 'log'/);
   assert.doesNotThrow(() => cli().role('progress', 'out', 'X').role('my.role-2_x', 'in', 'Y'));
 });

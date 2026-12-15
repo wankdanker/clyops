@@ -140,6 +140,15 @@ interface OptionDef {
   searchDirs: string[];
   secret: boolean;
   completer?: CompleterDef;
+  /** The environment variable set by setOptionEnv; '' for none, undefined for varName. */
+  envName?: string;
+}
+
+// The environment variable an option reads (spec section 3, step 7), or null for none.
+function optionEnvName(opt: OptionDef): string | null {
+  if (opt.kind === 'array' || opt.long === 'help') return null;
+  const name = opt.envName ?? opt.varName;
+  return name === '' ? null : name;
 }
 
 interface ArgDef {
@@ -290,6 +299,16 @@ export function describeRule(rule: string): string {
 
 function isWritable(p: string, mode = fs.constants.W_OK): boolean {
   try { fs.accessSync(p, mode); return true; } catch { return false; }
+}
+
+/** Whether nothing at all exists at `file` (a broken symlink exists). */
+function isMissing(file: string): boolean {
+  try {
+    fs.lstatSync(file);
+    return false;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT';
+  }
 }
 
 function statKind(p: string): 'file' | 'dir' | 'other' | undefined {
@@ -612,6 +631,7 @@ export class Cli {
   private commands: RequiredCommand[] = [];
   private configOption = '';
   private configPrefixes: string[] = [];
+  private configStrict: string[] = [];
   private effects: Effect[] = [];
   private stdinDecl: Stream | null = null;
   private stdoutDecl: Stream | null = null;
@@ -814,6 +834,19 @@ export class Cli {
     return this;
   }
 
+  /**
+   * Mark config prefixes (comma-separated, each one of `setConfig`'s) as the program's own:
+   * a key under them that isn't an option is an error (spec section 4).
+   */
+  setConfigStrict(prefixes: string): this {
+    const strict = prefixes.split(',').map((p) => p.trim()).filter(Boolean);
+    for (const p of strict) {
+      if (!this.configPrefixes.includes(p)) throw new Error(`Strict config prefix '${p}' is not a config prefix`);
+    }
+    this.configStrict = strict;
+    return this;
+  }
+
   /** Declare an external executable required at parse time; description and install hint explain a missing dependency. */
   requireCommand(command: string, description: string, installHint = ''): this {
     this.commands.push({ command, description, installHint });
@@ -879,6 +912,17 @@ export class Cli {
     const list = Array.isArray(dirs) ? dirs : dirs.split(':');
     opt.searchDirs = list.filter(Boolean).map((d) => path.resolve(this.root, d));
     if (!opt.validation) opt.validation = 'path';
+    return this;
+  }
+
+  /**
+   * Read the option `long` of this level from the environment variable `name`
+   * instead of its variable name; `''` makes it read none (spec section 1.3).
+   */
+  setOptionEnv(long: string, name: string): this {
+    const opt = this.byLong.get(long);
+    if (!opt) throw new Error(`Unknown option --${long} for optionEnv`);
+    opt.envName = name;
     return this;
   }
 
@@ -1114,7 +1158,8 @@ export class Cli {
     if (!opt) return undefined;
     let file = this.raw.get(opt.long) as string | undefined;
     let source: Source = 'cli';
-    if (file === undefined && this.env[opt.varName]) { file = this.env[opt.varName] as string; source = 'env'; }
+    const envName = optionEnvName(opt);
+    if (file === undefined && envName && this.env[envName]) { file = this.env[envName] as string; source = 'env'; }
     if (file === undefined && opt.defaultValue) { file = opt.defaultValue; source = 'default'; }
     if (!file || file === 'disabled') return undefined;
 
@@ -1146,27 +1191,40 @@ export class Cli {
     stack.add(file);
     const dir = path.dirname(file);
 
-    for (const line of fs.readFileSync(file, 'utf8').split('\n').map((l) => l.replace(/\r$/, ''))) {
+    let text: string;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      return `Config file not readable: ${file}`;
+    }
+    for (const [index, raw] of text.split('\n').entries()) {
+      const line = raw.replace(/\r$/, '');
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) continue;
-      const include = /^\s*@include\s+(.+)$/.exec(line);
+      const include = /^\s*@include(\?)?\s+(.+)$/.exec(line);
       if (include) {
-        const target = include[1].trim().replace(/^(['"])(.*)\1$/, '$2');
-        const err = this.readConfig(path.resolve(dir, target), depth + 1, stack);
+        const target = path.resolve(dir, include[2].trim().replace(/^(['"])(.*)\1$/, '$2'));
+        // `@include?` skips only a path that doesn't exist at all.
+        if (include[1] && isMissing(target)) continue;
+        const err = this.readConfig(target, depth + 1, stack);
         if (err) return err;
         continue;
       }
       let body: string | undefined;
+      let prefix = '';
       if (this.configPrefixes.length === 0) body = line;
       else {
-        const prefix = this.configPrefixes.find((p) => line.startsWith(p));
-        if (prefix !== undefined) body = line.slice(prefix.length);
+        const found = this.configPrefixes.find((p) => line.startsWith(p));
+        if (found !== undefined) [body, prefix] = [line.slice(found.length), found];
       }
       if (body === undefined) continue;
       const eq = body.indexOf('=');
       if (eq < 0) continue;
       const key = body.slice(0, eq).trim().replace(/^--/, '');
       if (!key) continue;
+      if (this.configStrict.includes(prefix) && !this.selected.findOption(key, false)) {
+        return `Unknown config key '${key}' (prefix ${prefix} is strict) at ${file}:${index + 1}`;
+      }
       this.configValues.set(key, { value: body.slice(eq + 1).trim(), dir });
     }
     stack.delete(file);
@@ -1187,11 +1245,12 @@ export class Cli {
 
     for (const opt of options) {
       if (this.sources.has(opt.long)) continue;
-      const envValue = opt.kind === 'array' ? undefined : this.env[opt.varName];
+      const envName = optionEnvName(opt);
+      const envValue = envName === null ? undefined : this.env[envName];
       if (envValue) {
         if (opt.kind === 'flag') {
           const b = boolWord(envValue);
-          if (b === undefined) throw new Error(`Environment variable ${opt.varName} must be a boolean, got '${envValue}'`);
+          if (b === undefined) throw new Error(`Environment variable ${envName} must be a boolean, got '${envValue}'`);
           this.raw.set(opt.long, String(b));
         } else this.raw.set(opt.long, envValue);
         this.sources.set(opt.long, 'env');
@@ -1447,13 +1506,13 @@ export class Cli {
       })),
       options: this.options.map((o) => ({
         name: o.long, shortName: o.short, variableName: o.varName,
-        env: o.kind === 'array' || o.long === 'help' ? null : o.varName, description: o.description,
+        env: optionEnvName(o), description: o.description,
         default: o.kind === 'flag' ? 'false' : o.defaultValue, group: o.group, type: type(o),
         isFlag: o.kind === 'flag', isArray: o.kind === 'array', required: o.required, validation: o.validation,
         choices: o.validation.startsWith('choice:') ? o.validation.slice(7).split(',') : [],
         schema: ruleSchema(o.validation, this.root, `--${o.long}`), secret: o.secret, dynamic: o.completer !== undefined,
       })),
-      ...(this.parent ? {} : { config: this.configOption ? { option: this.configOption, prefixes: this.configPrefixes } : null }),
+      ...(this.parent ? {} : { config: this.configOption ? { option: this.configOption, prefixes: this.configPrefixes, strict: this.configStrict } : null }),
       requiredCommands: this.commands.map((c) => ({ command: c.command, description: c.description, installHint: c.installHint })),
       effects: this.effects,
       constraints: this.constraints,

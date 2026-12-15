@@ -24,6 +24,8 @@ the tool.
 | `clyops_arg_variadic` | `NAME description [rule]` (`NAME` becomes an array) |
 | `clyops_name`, `clyops_description`, `clyops_epilog`, `clyops_root` | text |
 | `clyops_config` | `option prefix[,prefix…]` |
+| `clyops_config_strict` | `prefix[,prefix…]` (each one of `clyops_config`'s) |
+| `clyops_option_env` | `long NAME` (`""`: reads no environment variable) |
 | `clyops_path_search` | `long dir[:dir…]` |
 | `clyops_complete` | `name function [paged]`: the function prints values, one per line; its arguments are the words typed, with `CLYOPS_COMPLETE_PREFIX`/`_LIMIT`/`_OFFSET` set (§9.2) |
 | `clyops_require_command` | `command description [install-hint]` |
@@ -46,6 +48,21 @@ Also: `clyops_source long`, `clyops_is_set long`, `clyops_is_explicitly_set
 long`, `clyops_values_json`. Non-exiting: `if clyops_parse "$@"; then …`
 (failure sets `$_CLYOPS_HELP` or `$_CLYOPS_ERROR`). Call it in an `if` under
 `set -e`.
+
+## Config files tool
+
+`clyops_config_resolve`, `clyops_config_check`, `clyops_config_set` and
+`clyops_config_unset` run the `clyops-config` binary (spec section 17) with
+their arguments: `$CLYOPS_CONFIG_BIN`, or `clyops-config` on `PATH`.
+`clyops_config_argv WORDS ENV FILE PREFIX... --tool PROGRAM` fills two arrays,
+so a program that takes its options on the command line can run from config:
+
+```bash
+clyops_config_argv words env /etc/run.cfg mq-archive: --tool mq_archive
+env "${env[@]}" mq_archive "${words[@]}"
+```
+
+`env` holds `NAME=VALUE` for secret options, which never go into `words`.
 
 ## Logging
 

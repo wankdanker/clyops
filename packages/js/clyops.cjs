@@ -194,6 +194,11 @@ var MAX_VALUES_SLOT = 1e9;
 var SHELL_COMPLETION_LIMIT = 1e3;
 var EFFECTS = ["read-only", "idempotent", "destructive", "network"];
 var ROLE_NAME = /^[A-Za-z][A-Za-z0-9_.-]*$/;
+function optionEnvName(opt) {
+  if (opt.kind === "array" || opt.long === "help") return null;
+  const name = opt.envName ?? opt.varName;
+  return name === "" ? null : name;
+}
 var COLORS = {
   info: "\x1B[1;37m",
   warning: "\x1B[0;33m",
@@ -341,6 +346,14 @@ function isWritable(p, mode = fs.constants.W_OK) {
     return true;
   } catch {
     return false;
+  }
+}
+function isMissing(file) {
+  try {
+    fs.lstatSync(file);
+    return false;
+  } catch (e) {
+    return e.code === "ENOENT";
   }
 }
 function statKind(p) {
@@ -654,6 +667,7 @@ var Cli = class _Cli {
   commands = [];
   configOption = "";
   configPrefixes = [];
+  configStrict = [];
   effects = [];
   stdinDecl = null;
   stdoutDecl = null;
@@ -853,6 +867,18 @@ var Cli = class _Cli {
     this.configPrefixes = prefixes.split(",").map((p) => p.trim()).filter(Boolean);
     return this;
   }
+  /**
+   * Mark config prefixes (comma-separated, each one of `setConfig`'s) as the program's own:
+   * a key under them that isn't an option is an error (spec section 4).
+   */
+  setConfigStrict(prefixes) {
+    const strict = prefixes.split(",").map((p) => p.trim()).filter(Boolean);
+    for (const p of strict) {
+      if (!this.configPrefixes.includes(p)) throw new Error(`Strict config prefix '${p}' is not a config prefix`);
+    }
+    this.configStrict = strict;
+    return this;
+  }
   /** Declare an external executable required at parse time; description and install hint explain a missing dependency. */
   requireCommand(command, description, installHint = "") {
     this.commands.push({ command, description, installHint });
@@ -914,6 +940,16 @@ var Cli = class _Cli {
     const list = Array.isArray(dirs) ? dirs : dirs.split(":");
     opt.searchDirs = list.filter(Boolean).map((d) => path.resolve(this.root, d));
     if (!opt.validation) opt.validation = "path";
+    return this;
+  }
+  /**
+   * Read the option `long` of this level from the environment variable `name`
+   * instead of its variable name; `''` makes it read none (spec section 1.3).
+   */
+  setOptionEnv(long, name) {
+    const opt = this.byLong.get(long);
+    if (!opt) throw new Error(`Unknown option --${long} for optionEnv`);
+    opt.envName = name;
     return this;
   }
   /**
@@ -1181,8 +1217,9 @@ var Cli = class _Cli {
     if (!opt) return void 0;
     let file = this.raw.get(opt.long);
     let source = "cli";
-    if (file === void 0 && this.env[opt.varName]) {
-      file = this.env[opt.varName];
+    const envName = optionEnvName(opt);
+    if (file === void 0 && envName && this.env[envName]) {
+      file = this.env[envName];
       source = "env";
     }
     if (file === void 0 && opt.defaultValue) {
@@ -1215,27 +1252,39 @@ var Cli = class _Cli {
     if (stack.has(file)) return `Circular config include detected: ${file}`;
     stack.add(file);
     const dir = path.dirname(file);
-    for (const line of fs.readFileSync(file, "utf8").split("\n").map((l) => l.replace(/\r$/, ""))) {
+    let text;
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch {
+      return `Config file not readable: ${file}`;
+    }
+    for (const [index, raw] of text.split("\n").entries()) {
+      const line = raw.replace(/\r$/, "");
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
-      const include = /^\s*@include\s+(.+)$/.exec(line);
+      const include = /^\s*@include(\?)?\s+(.+)$/.exec(line);
       if (include) {
-        const target = include[1].trim().replace(/^(['"])(.*)\1$/, "$2");
-        const err = this.readConfig(path.resolve(dir, target), depth + 1, stack);
+        const target = path.resolve(dir, include[2].trim().replace(/^(['"])(.*)\1$/, "$2"));
+        if (include[1] && isMissing(target)) continue;
+        const err = this.readConfig(target, depth + 1, stack);
         if (err) return err;
         continue;
       }
       let body;
+      let prefix = "";
       if (this.configPrefixes.length === 0) body = line;
       else {
-        const prefix = this.configPrefixes.find((p) => line.startsWith(p));
-        if (prefix !== void 0) body = line.slice(prefix.length);
+        const found = this.configPrefixes.find((p) => line.startsWith(p));
+        if (found !== void 0) [body, prefix] = [line.slice(found.length), found];
       }
       if (body === void 0) continue;
       const eq = body.indexOf("=");
       if (eq < 0) continue;
       const key = body.slice(0, eq).trim().replace(/^--/, "");
       if (!key) continue;
+      if (this.configStrict.includes(prefix) && !this.selected.findOption(key, false)) {
+        return `Unknown config key '${key}' (prefix ${prefix} is strict) at ${file}:${index + 1}`;
+      }
       this.configValues.set(key, { value: body.slice(eq + 1).trim(), dir });
     }
     stack.delete(file);
@@ -1257,11 +1306,12 @@ var Cli = class _Cli {
     }
     for (const opt of options) {
       if (this.sources.has(opt.long)) continue;
-      const envValue = opt.kind === "array" ? void 0 : this.env[opt.varName];
+      const envName = optionEnvName(opt);
+      const envValue = envName === null ? void 0 : this.env[envName];
       if (envValue) {
         if (opt.kind === "flag") {
           const b = boolWord(envValue);
-          if (b === void 0) throw new Error(`Environment variable ${opt.varName} must be a boolean, got '${envValue}'`);
+          if (b === void 0) throw new Error(`Environment variable ${envName} must be a boolean, got '${envValue}'`);
           this.raw.set(opt.long, String(b));
         } else this.raw.set(opt.long, envValue);
         this.sources.set(opt.long, "env");
@@ -1505,7 +1555,7 @@ var Cli = class _Cli {
         name: o.long,
         shortName: o.short,
         variableName: o.varName,
-        env: o.kind === "array" || o.long === "help" ? null : o.varName,
+        env: optionEnvName(o),
         description: o.description,
         default: o.kind === "flag" ? "false" : o.defaultValue,
         group: o.group,
@@ -1519,7 +1569,7 @@ var Cli = class _Cli {
         secret: o.secret,
         dynamic: o.completer !== void 0
       })),
-      ...this.parent ? {} : { config: this.configOption ? { option: this.configOption, prefixes: this.configPrefixes } : null },
+      ...this.parent ? {} : { config: this.configOption ? { option: this.configOption, prefixes: this.configPrefixes, strict: this.configStrict } : null },
       requiredCommands: this.commands.map((c) => ({ command: c.command, description: c.description, installHint: c.installHint })),
       effects: this.effects,
       constraints: this.constraints,

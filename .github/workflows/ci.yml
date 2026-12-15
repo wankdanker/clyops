@@ -222,6 +222,16 @@ jobs:
         run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
       - working-directory: apps/each
         run: cargo test --locked
+      # clyops-config, which ops scripts and the Bash library call.
+      - if: runner.os == 'Linux'
+        working-directory: apps/config
+        run: cargo fmt --check && cargo clippy --all-targets -- -D warnings
+      - if: runner.os != 'Windows'
+        working-directory: apps/config
+        run: cargo test --locked
+      - if: runner.os == 'Windows'
+        working-directory: apps/config
+        run: cargo build --locked
 
   c:
     strategy:

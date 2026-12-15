@@ -6,7 +6,7 @@ The authoritative text is `spec/SPEC.md`. Section numbers below point into it.
 
 | Field | Meaning |
 | --- | --- |
-| `var` | Key in resolved values **and** the environment variable read for the option |
+| `var` | Key in resolved values **and** the environment variable read for the option, unless `optionEnv(long, NAME)` names another (`""`: none) |
 | `long` | Long name without `--`; unique |
 | `short` | One character without `-`, or empty |
 | `default` | `flag`, `optional`, `""` (required) or a literal default |
@@ -38,7 +38,7 @@ search dirs.
 
 `description`, `epilog`, `name` (default: basename of argv[0]), `root` (base
 for default/env paths), `config(option, prefixes)`, `requireCommand(cmd,
-description, installHint)`, `pathSearch(long, dirs)`, `effects(...)`,
+description, installHint)`, `optionEnv(long, name)`, `pathSearch(long, dirs)`, `effects(...)`,
 `stdin(description, contentType)`, `stdout(description, contentType)`,
 `role(name, in|out, description, contentType, schema)`, relationships and
 commands.
@@ -155,9 +155,12 @@ network calls or output. The dispatcher, API, MCP server and clyops-each probe t
 
 Register an option (usually `optional`, rule `path`) and `config(option,
 "prefix:,other:")`. Lines are `prefix:key=value`; `#` comments; `@include PATH`
-(relative to the including file, depth 10, cycles are errors). Keys are long
+(relative to the including file, depth 10, cycles are errors; later lines
+override earlier ones); `@include? PATH` skips a missing file. Keys are long
 names (leading `--` stripped); unknown keys are ignored so several programs can
-share one file. Path `disabled` or empty skips loading; a missing file is an
+share one file. `configStrict(prefixes)` (opt-in) marks prefixes that are the
+program's own: an unknown key under them is an error naming the file and line,
+and the schema's `config.strict` lists them. Path `disabled` or empty skips loading; a missing file is an
 error.
 
 ## Validation rules (§5)

@@ -69,6 +69,10 @@ def run_case(cmd, case, verbose):
                 fh.write(content)
         for rel, mode in case.get("modes", {}).items():
             os.chmod(os.path.join(tmp, rel), int(mode, 8))
+        for rel, target in case.get("symlinks", {}).items():
+            full = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            os.symlink(target, full)
 
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8",
                "KEY": "secret", "DEMO_ROOT": tmp}
@@ -95,6 +99,13 @@ def run_case(cmd, case, verbose):
                         fh.write(spec)
                     redirs.append(f"{num}<'{path}'")
             argv = ["sh", "-c", 'exec "$@" ' + " ".join(redirs), "sh"] + argv
+        if case.get("unprivileged") and hasattr(os, "geteuid") and os.geteuid() == 0:
+            # Permission checks don't apply to root, so run the case as nobody.
+            for root, dirs, _ in os.walk(tmp):
+                for d in [root] + [os.path.join(root, n) for n in dirs]:
+                    os.chmod(d, 0o755)
+            env.setdefault("HOME", tmp)
+            argv = ["setpriv", "--reuid=65534", "--regid=65534", "--clear-groups"] + argv
         proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
         expect = substitute(case["expect"], mapping)
         errors = []

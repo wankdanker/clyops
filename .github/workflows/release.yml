@@ -25,6 +25,7 @@ on:
       - "apps/runner/src-tauri/icons/**"
       - "apps/dispatch/Cargo.toml"
       - "apps/each/Cargo.toml"
+      - "apps/config/Cargo.toml"
   workflow_dispatch:
 
 permissions:
@@ -136,10 +137,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      # clyops-each ships next to the dispatcher (which also offers it as --each).
+      # clyops-each and clyops-config ship next to the dispatcher (which also offers each as --each).
       - name: Build
         run: |
-          for app in each dispatch; do
+          for app in each config dispatch; do
             (
               cd "apps/$app"
               bin="clyops-$app"
@@ -161,11 +162,12 @@ jobs:
           mkdir -p "out/$name"
           cp LICENSE apps/dispatch/README.md "out/$name/"
           cp apps/each/README.md "out/$name/README-each.md"
+          cp apps/config/README.md "out/$name/README-config.md"
           if [ "$RUNNER_OS" = Windows ]; then
-            cp apps/dispatch/target/release/clyops-dispatch.exe apps/each/target/release/clyops-each.exe "out/$name/"
+            cp apps/dispatch/target/release/clyops-dispatch.exe apps/each/target/release/clyops-each.exe apps/config/target/release/clyops-config.exe "out/$name/"
             (cd out && 7z a "$name.zip" "$name" > /dev/null)
           else
-            cp apps/dispatch/target/release/clyops-dispatch apps/each/target/release/clyops-each "out/$name/"
+            cp apps/dispatch/target/release/clyops-dispatch apps/each/target/release/clyops-each apps/config/target/release/clyops-config "out/$name/"
             tar -czf "out/$name.tar.gz" -C out "$name"
           fi
           ls -l out

@@ -96,6 +96,10 @@ jobs:
         working-directory: apps/each
         run: cargo publish --locked
       # Depends on clyops and clyops-each.
+      - name: clyops-config
+        working-directory: apps/config
+        run: cargo publish --locked
+      # Depends on clyops and clyops-each.
       - name: clyops-dispatch
         working-directory: apps/dispatch
         run: cargo publish --locked

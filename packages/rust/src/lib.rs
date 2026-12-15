@@ -365,6 +365,13 @@ const FIXED_RULES: &[&str] = &[
     "dir:writable",
 ];
 
+/// Whether `rule` is a validation rule this library knows (spec section 5); the
+/// empty rule counts as known. Tools reading other programs' schemas use it to
+/// treat a rule they can't check as no rule.
+pub fn is_known_rule(rule: &str) -> bool {
+    known_rule(rule)
+}
+
 fn known_rule(rule: &str) -> bool {
     rule.is_empty()
         || FIXED_RULES.contains(&rule)
@@ -999,9 +1006,19 @@ struct Opt {
     search_dirs: Vec<String>,
     secret: bool,
     completer: Option<Completer>,
+    /// The name `option_env` set: `""` for none, `None` for `var`.
+    env_name: Option<String>,
 }
 
 impl Opt {
+    /// The environment variable the option reads (spec section 3, step 7), if any.
+    fn env(&self) -> Option<&str> {
+        if self.kind == Kind::Array || self.long == "help" {
+            return None;
+        }
+        Some(self.env_name.as_deref().unwrap_or(&self.var)).filter(|n| !n.is_empty())
+    }
+
     fn label(&self) -> String {
         let head =
             if self.short.is_empty() { format!("    --{}", self.long) } else { format!("-{}, --{}", self.short, self.long) };
@@ -1142,6 +1159,7 @@ pub struct Cli {
     commands: Vec<(String, String, String)>,
     config_option: String,
     config_prefixes: Vec<String>,
+    config_strict: Vec<String>,
     raw: HashMap<String, Raw>,
     arg_raw: HashMap<String, Raw>,
     sources: HashMap<String, &'static str>,
@@ -1185,6 +1203,7 @@ impl Cli {
             commands: Vec::new(),
             config_option: String::new(),
             config_prefixes: Vec::new(),
+            config_strict: Vec::new(),
             raw: HashMap::new(),
             arg_raw: HashMap::new(),
             sources: HashMap::new(),
@@ -1437,6 +1456,19 @@ impl Cli {
         self
     }
 
+    /// Mark config prefixes (comma-separated, each one of [`Cli::config`]'s) as the program's
+    /// own: a key under them that isn't an option is an error (spec section 4).
+    pub fn config_strict(&mut self, prefixes: &str) -> &mut Self {
+        let strict: Vec<String> = prefixes.split(',').map(str::trim).filter(|p| !p.is_empty()).map(String::from).collect();
+        for p in &strict {
+            if !self.config_prefixes.contains(p) {
+                panic!("Strict config prefix '{p}' is not a config prefix");
+            }
+        }
+        self.config_strict = strict;
+        self
+    }
+
     /// Require an executable on PATH when parsing, with a description and optional installation hint.
     pub fn require_command(&mut self, command: &str, description: &str, install_hint: &str) -> &mut Self {
         self.commands.push((command.into(), description.into(), install_hint.into()));
@@ -1452,6 +1484,15 @@ impl Cli {
         if opt.rule.is_empty() {
             opt.rule = "path".into();
         }
+        self
+    }
+
+    /// Read the option `long` of this level from the environment variable `name` instead of its
+    /// variable name; `""` makes it read none (spec section 1.3). Panics for an unknown option.
+    pub fn option_env(&mut self, long: &str, name: &str) -> &mut Self {
+        let opt =
+            self.options.iter_mut().find(|o| o.long == long).unwrap_or_else(|| panic!("Unknown option --{long} for optionEnv"));
+        opt.env_name = Some(name.to_string());
         self
     }
 
@@ -1593,6 +1634,7 @@ impl Cli {
             search_dirs: Vec::new(),
             secret: false,
             completer: None,
+            env_name: None,
         });
         let index = self.options.len() - 1;
         OptRef { cli: self, index }
@@ -1833,7 +1875,7 @@ impl Cli {
         let Some(opt) = self.chain_find(&self.config_option.clone()) else { return Ok(()) };
         let (path, source) = match self.raw.get(&opt.long) {
             Some(Raw::One(v)) => (v.clone(), "cli"),
-            _ => match self.env.get(&opt.var).filter(|v| !v.is_empty()) {
+            _ => match opt.env().and_then(|n| self.env.get(n)).filter(|v| !v.is_empty()) {
                 Some(v) => (v.clone(), "env"),
                 None => (opt.default.clone(), "default"),
             },
@@ -1877,35 +1919,44 @@ impl Cli {
             return Err(format!("Circular config include detected: {path}"));
         }
         let dir = dirname(path);
-        let text = std::fs::read_to_string(path).map_err(|_| format!("Config file not found: {path}"))?;
-        let include = re(r"^\s*@include\s+(.+)$");
-        for line in text.split('\n') {
+        let text = std::fs::read_to_string(path).map_err(|_| format!("Config file not readable: {path}"))?;
+        let include = re(r"^\s*@include(\?)?\s+(.+)$");
+        for (index, line) in text.split('\n').enumerate() {
             let line = line.strip_suffix('\r').unwrap_or(line);
             let trimmed = line.trim();
             if trimmed.is_empty() || trimmed.starts_with('#') {
                 continue;
             }
             if let Some(cap) = include.captures(line) {
-                let mut target = cap[1].trim();
+                let mut target = cap[2].trim();
                 for q in ['"', '\''] {
                     if target.len() >= 2 && target.starts_with(q) && target.ends_with(q) {
                         target = &target[1..target.len() - 1];
                     }
                 }
-                self.read_config(&join_norm(&dir, target), depth + 1, stack)?;
+                let target = join_norm(&dir, target);
+                // `@include?` skips only a path that doesn't exist at all.
+                let missing = std::fs::symlink_metadata(&target).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+                if cap.get(1).is_some() && missing {
+                    continue;
+                }
+                self.read_config(&target, depth + 1, stack)?;
                 continue;
             }
-            let body = if self.config_prefixes.is_empty() {
-                line
+            let (prefix, body) = if self.config_prefixes.is_empty() {
+                ("", line)
             } else {
                 match self.config_prefixes.iter().find(|p| line.starts_with(p.as_str())) {
-                    Some(p) => &line[p.len()..],
+                    Some(p) => (p.as_str(), &line[p.len()..]),
                     None => continue,
                 }
             };
             let Some((key, value)) = body.split_once('=') else { continue };
             let key = key.trim();
             let key = key.strip_prefix("--").unwrap_or(key);
+            if !key.is_empty() && self.config_strict.iter().any(|p| p == prefix) && self.chain_find(key).is_none() {
+                return Err(format!("Unknown config key '{key}' (prefix {prefix} is strict) at {path}:{}", index + 1));
+            }
             if !key.is_empty() {
                 self.config.insert(key.to_string(), (value.trim().to_string(), dir.clone()));
             }
@@ -1937,10 +1988,12 @@ impl Cli {
             if self.sources.contains_key(&opt.long) {
                 continue;
             }
-            let env_value = if opt.kind == Kind::Array { None } else { self.env.get(&opt.var).filter(|v| !v.is_empty()) };
+            let env_value = opt.env().and_then(|n| self.env.get(n)).filter(|v| !v.is_empty());
             if let Some(v) = env_value {
                 let v = if opt.kind == Kind::Flag {
-                    bool_word(v).ok_or(format!("Environment variable {} must be a boolean, got '{v}'", opt.var))?.to_string()
+                    bool_word(v)
+                        .ok_or(format!("Environment variable {} must be a boolean, got '{v}'", opt.env().unwrap_or_default()))?
+                        .to_string()
                 } else {
                     v.clone()
                 };
@@ -2385,7 +2438,7 @@ impl Cli {
                                 ("name", s(&o.long)),
                                 ("shortName", s(&o.short)),
                                 ("variableName", s(&o.var)),
-                                ("env", if o.kind == Kind::Array || o.long == "help" { Json::Null } else { s(&o.var) }),
+                                ("env", o.env().map_or(Json::Null, s)),
                                 ("description", s(&o.description)),
                                 ("default", s(if o.kind == Kind::Flag { "false" } else { &o.default })),
                                 ("group", s(&o.group)),
@@ -2460,6 +2513,7 @@ impl Cli {
                 Json::Obj(vec![
                     ("option", s(&self.config_option)),
                     ("prefixes", Json::Arr(self.config_prefixes.iter().map(|p| s(p)).collect())),
+                    ("strict", Json::Arr(self.config_strict.iter().map(|p| s(p)).collect())),
                 ])
             };
             let at = fields.iter().position(|(k, _)| *k == "options").map_or(fields.len(), |i| i + 1);

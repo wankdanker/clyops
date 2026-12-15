@@ -76,7 +76,7 @@
       "name": "quiet",
       "shortName": "q",
       "variableName": "QUIET",
-      "env": "QUIET",
+      "env": "DEMO_QUIET",
       "description": "Suppress output",
       "default": "false",
       "group": "Output",
@@ -134,7 +134,7 @@
       "name": "notes",
       "shortName": "",
       "variableName": "NOTES",
-      "env": "NOTES",
+      "env": null,
       "description": "Free-form notes. This description is deliberately long so that the help output has to wrap it onto several lines at the default width of one hundred columns.",
       "default": "",
       "group": "Output",
@@ -404,7 +404,7 @@
       "name": "level",
       "shortName": "",
       "variableName": "LEVEL",
-      "env": "LEVEL",
+      "env": "DEMO_LEVEL",
       "description": "Level",
       "default": "",
       "group": "Validation",
@@ -632,7 +632,11 @@
     "option": "config",
     "prefixes": [
       "demo:",
-      "shared:"
+      "shared:",
+      "own:"
+    ],
+    "strict": [
+      "own:"
     ]
   },
   "requiredCommands": [

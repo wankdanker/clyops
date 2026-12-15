@@ -31,11 +31,13 @@ _CLYOPS_DESCRIPTION=""
 _CLYOPS_EPILOG=""
 _CLYOPS_CONFIG_OPT=""
 _CLYOPS_CONFIG_PREFIXES=()
+_CLYOPS_CONFIG_STRICT=()
 
 _CLYOPS_OPTS=()                 # long names in registration order
 declare -A _CLYOPS_VAR=() _CLYOPS_SHORT=() _CLYOPS_BYSHORT=() _CLYOPS_KIND=() _CLYOPS_DEFAULT=()
 declare -A _CLYOPS_REQUIRED=() _CLYOPS_DESC=() _CLYOPS_GROUP=() _CLYOPS_RULE=() _CLYOPS_SEARCH=()
 declare -A _CLYOPS_ENV=()       # environment value captured at registration (non-empty only)
+declare -A _CLYOPS_ENVNAME=()   # long -> variable set by clyops_option_env ("" for none)
 declare -A _CLYOPS_INDEX=()     # long -> registration index (names the per-option list array)
 
 _CLYOPS_ARGS=() _CLYOPS_ARG_DESC=() _CLYOPS_ARG_DEFAULT=() _CLYOPS_ARG_RULE=()
@@ -312,10 +314,41 @@ clyops_config() {
     done
 }
 
+# Usage: clyops_config_strict <prefix[,prefix...]>
+# Marks config prefixes (each one of clyops_config's) as the program's own: a key
+# under them that isn't an option is an error (spec section 4).
+clyops_config_strict() {
+    _clyops_record clyops_config_strict "$@" && return 0
+    local IFS=',' p q known
+    _CLYOPS_CONFIG_STRICT=()
+    for p in $1; do
+        p="${p#"${p%%[![:space:]]*}"}"; p="${p%"${p##*[![:space:]]}"}"
+        [[ -n "$p" ]] || continue
+        known=""
+        for q in ${_CLYOPS_CONFIG_PREFIXES[@]+"${_CLYOPS_CONFIG_PREFIXES[@]}"}; do [[ "$q" == "$p" ]] && known=1; done
+        [[ -n "$known" ]] || _clyops_fatal "Strict config prefix '$p' is not a config prefix"
+        _CLYOPS_CONFIG_STRICT+=("$p")
+    done
+}
+
 # Usage: clyops_require_command <command> <description> [install-hint]
 clyops_require_command() {
     _clyops_record clyops_require_command "$@" && return 0
     _CLYOPS_CMDS+=("$1"); _CLYOPS_CMD_DESC+=("$2"); _CLYOPS_CMD_HINT+=("${3:-}"); _CLYOPS_CMD_OWNER+=("$_CLYOPS_SEL")
+}
+
+# Usage: clyops_option_env <long> <NAME>
+# Read the option from the environment variable NAME instead of its VAR; an
+# empty NAME makes it read none (spec section 1.3).
+clyops_option_env() {
+    _clyops_record clyops_option_env "$@" && return 0
+    [[ -v "_CLYOPS_KIND[$1]" ]] || _clyops_fatal "Unknown option --$1 for optionEnv"
+    _CLYOPS_ENVNAME[$1]="${2:-}"
+    unset "_CLYOPS_ENV[$1]"
+    # Read now, like the variable itself: once parsed, a variable named like an option holds its value.
+    if [[ "${_CLYOPS_KIND[$1]}" != array && "${2:-}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && -n "${!2:-}" ]]; then
+        _CLYOPS_ENV[$1]="${!2}"
+    fi
 }
 
 # Usage: clyops_path_search <long> <dir[:dir...]>   (dirs relative to the root)
@@ -383,7 +416,15 @@ _clyops_add_opt() { # var long short kind default required desc group rule
     _CLYOPS_GROUP[$_c_long]="${8:-Options}"; _CLYOPS_RULE[$_c_long]="$_c_rule"; _CLYOPS_SEARCH[$_c_long]=""
     # The environment is read when the option is registered: once parsed, the
     # variable holds the option's value instead.
+    unset "_CLYOPS_ENV[$_c_long]" "_CLYOPS_ENVNAME[$_c_long]"
     if [[ "$4" != array && -n "${!_c_var:-}" ]]; then _CLYOPS_ENV[$_c_long]="${!_c_var}"; fi
+}
+
+# The environment variable an option reads (spec section 3, step 7) into _r; empty for none.
+_clyops_env_name() {
+    _r=""
+    [[ "${_CLYOPS_KIND[$1]}" == array || "$1" == help ]] && return 0
+    if [[ -v "_CLYOPS_ENVNAME[$1]" ]]; then _r="${_CLYOPS_ENVNAME[$1]}"; else _r="${_CLYOPS_VAR[$1]}"; fi
 }
 
 # Usage: clyops_opt <VAR> <long> <short> <default|flag|optional|""> <description> [group] [rule]
@@ -793,26 +834,31 @@ _clyops_scan() {
 }
 
 _clyops_read_config() { # file depth
-    local file="$1" depth="$2" dir line trimmed body prefix key value target
+    local file="$1" depth="$2" dir line trimmed body prefix key value target optional number=0 strict
     if (( depth > 10 )); then _CLYOPS_ERROR="Config include depth exceeded (10) while processing: $file"; return 1; fi
     [[ -f "$file" ]] || { _CLYOPS_ERROR="Config file not found: $file"; return 1; }
     [[ -v "_CLYOPS_CFG_STACK[$file]" ]] && { _CLYOPS_ERROR="Circular config include detected: $file"; return 1; }
+    [[ -r "$file" ]] || { _CLYOPS_ERROR="Config file not readable: $file"; return 1; }
     _CLYOPS_CFG_STACK[$file]=1
     dir="${file%/*}"; dir="${dir:-/}"
     while IFS= read -r line || [[ -n "$line" ]]; do
+        number=$((number + 1))
         line="${line%$'\r'}"
         trimmed="${line#"${line%%[![:space:]]*}"}"
         [[ -z "$trimmed" || "$trimmed" == \#* ]] && continue
-        if [[ "$line" =~ ^[[:space:]]*@include[[:space:]]+(.+)$ ]]; then
-            target="${BASH_REMATCH[1]}"
+        if [[ "$line" =~ ^[[:space:]]*@include(\?)?[[:space:]]+(.+)$ ]]; then
+            optional="${BASH_REMATCH[1]}"
+            target="${BASH_REMATCH[2]}"
             target="${target%"${target##*[![:space:]]}"}"
             if [[ "$target" =~ ^\"(.*)\"$ || "$target" =~ ^\'(.*)\'$ ]]; then target="${BASH_REMATCH[1]}"; fi
             _clyops_abspath "$target" "$dir"
+            # `@include?` skips only a path that doesn't exist at all.
+            [[ -n "$optional" && ! -e "$_r" && ! -L "$_r" ]] && continue
             _clyops_read_config "$_r" $((depth + 1)) || return 1
             continue
         fi
         if (( ${#_CLYOPS_CONFIG_PREFIXES[@]} == 0 )); then
-            body="$line"
+            body="$line"; prefix=""
         else
             body=""
             local matched=""
@@ -826,6 +872,12 @@ _clyops_read_config() { # file depth
         key="${key#"${key%%[![:space:]]*}"}"; key="${key%"${key##*[![:space:]]}"}"; key="${key#--}"
         value="${value#"${value%%[![:space:]]*}"}"; value="${value%"${value##*[![:space:]]}"}"
         [[ -z "$key" ]] && continue
+        for strict in ${_CLYOPS_CONFIG_STRICT[@]+"${_CLYOPS_CONFIG_STRICT[@]}"}; do
+            if [[ "$strict" == "$prefix" && ! -v "_CLYOPS_KIND[$key]" ]]; then
+                _CLYOPS_ERROR="Unknown config key '$key' (prefix $prefix is strict) at $file:$number"
+                return 1
+            fi
+        done
         _CLYOPS_CFG_VAL[$key]="$value"
         _CLYOPS_CFG_DIR[$key]="$dir"
         _CLYOPS_CFG_ORDER+=("$key")
@@ -884,7 +936,7 @@ _clyops_resolve_values() {
         if [[ -v "_CLYOPS_ENV[$long]" ]]; then
             value="${_CLYOPS_ENV[$long]}"
             if [[ "${_CLYOPS_KIND[$long]}" == flag ]]; then
-                _clyops_bool_word "$value" || { _CLYOPS_ERROR="Environment variable ${_CLYOPS_VAR[$long]} must be a boolean, got '$value'"; return 1; }
+                _clyops_bool_word "$value" || { _clyops_env_name "$long"; _CLYOPS_ERROR="Environment variable $_r must be a boolean, got '$value'"; return 1; }
                 value="$_r"
             fi
             _CLYOPS_RAW[$long]="$value"; _CLYOPS_HAS[$long]=1; _CLYOPS_SRC[$long]="env"
@@ -1126,6 +1178,68 @@ clyops_source() { local long="${1#--}"; echo "${_CLYOPS_SRC[$long]:-unset}"; }
 clyops_is_set() { [[ "${_CLYOPS_SRC[${1#--}]:-}" == cli ]]; }
 # Usage: clyops_is_explicitly_set <long>. Return zero for CLI/config/env, else one.
 clyops_is_explicitly_set() { case "${_CLYOPS_SRC[${1#--}]:-}" in cli|config|env) return 0 ;; esac; return 1; }
+
+# ---------------------------------------------------------------------------
+# Config files tool (spec section 17): thin wrappers over the clyops-config
+# binary, found as $CLYOPS_CONFIG_BIN or clyops-config on PATH.
+# ---------------------------------------------------------------------------
+
+_clyops_config_tool() {
+    local bin="${CLYOPS_CONFIG_BIN:-clyops-config}"
+    if ! command -v "$bin" >/dev/null 2>&1; then
+        _clyops_log error "clyops-config not found: install it or set CLYOPS_CONFIG_BIN" force
+        return 1
+    fi
+    "$bin" "$@"
+}
+
+# Usage: clyops_config_resolve FILE [PREFIX...] [--schema FILE | --tool PROGRAM] [--json]
+# Print the effective values of a config file stack.
+clyops_config_resolve() { _clyops_config_tool resolve "$@"; }
+# Usage: clyops_config_check FILE PREFIX... (--schema FILE | --tool PROGRAM) [--strict PREFIX]... [--json]
+# Report unknown keys, invalid values and overridden lines; returns 1 on an error finding.
+clyops_config_check() { _clyops_config_tool check "$@"; }
+# Usage: clyops_config_set FILE PREFIX:KEY=VALUE [--in TOP]
+# Make FILE hold the line, replacing the last one for that prefix and key or appending it.
+clyops_config_set() { _clyops_config_tool set "$@"; }
+# Usage: clyops_config_unset FILE PREFIX:KEY [--in TOP]
+# Remove every line for the prefix and key from FILE.
+clyops_config_unset() { _clyops_config_tool unset "$@"; }
+
+# Usage: clyops_config_argv WORDS ENV FILE PREFIX... (--schema FILE | --tool PROGRAM)
+# Fill the arrays named WORDS with the program's command-line words from its
+# config and ENV with NAME=VALUE entries for its secret options, so that
+#   env "${ENV[@]}" program "${WORDS[@]}"
+# runs it as its config says. Returns 1, leaving both arrays empty, on an error.
+clyops_config_argv() {
+    if (( $# < 3 )); then
+        _clyops_log error "Usage: clyops_config_argv WORDS ENV FILE PREFIX... (--schema FILE | --tool PROGRAM)" force
+        return 1
+    fi
+    local -n _clyops_cfg_words="$1" _clyops_cfg_env="$2"
+    shift 2
+    _clyops_cfg_words=()
+    _clyops_cfg_env=()
+    local _c_mode _c_item _c_last
+    local -a _c_got
+    for _c_mode in words env; do
+        _c_got=()
+        # The tool's exit status follows its output as one more NUL-terminated item.
+        while IFS= read -r -d '' _c_item; do _c_got+=("$_c_item"); done < <(
+            if [[ "$_c_mode" == env ]]; then _clyops_config_tool argv "$@" --env
+            else CLYOPS_SILENT=true _clyops_config_tool argv "$@"; fi
+            printf '%s\0' "$?")
+        _c_last=$(( ${#_c_got[@]} - 1 ))
+        if (( _c_last < 0 )) || [[ "${_c_got[_c_last]}" != 0 ]]; then
+            _clyops_cfg_words=()
+            _clyops_cfg_env=()
+            return 1
+        fi
+        unset "_c_got[$_c_last]"
+        if [[ "$_c_mode" == env ]]; then _clyops_cfg_env=(${_c_got[@]+"${_c_got[@]}"})
+        else _clyops_cfg_words=(${_c_got[@]+"${_c_got[@]}"}); fi
+    done
+}
 
 # ---------------------------------------------------------------------------
 # Output
@@ -1466,7 +1580,8 @@ _clyops_schema_node() {
         _clyops_json_str "$long"; printf '      "name": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_SHORT[$long]}"; printf '      "shortName": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_VAR[$long]}"; printf '      "variableName": %s,\n' "$_r"
-        if [[ "${_CLYOPS_KIND[$long]}" == array || "$long" == help ]]; then _r=null; else _clyops_json_str "${_CLYOPS_VAR[$long]}"; fi
+        _clyops_env_name "$long"
+        if [[ -z "$_r" ]]; then _r=null; else _clyops_json_str "$_r"; fi
         printf '      "env": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_DESC[$long]}"; printf '      "description": %s,\n' "$_r"
         if [[ "${_CLYOPS_KIND[$long]}" == flag ]]; then _r='"false"'; else _clyops_json_str "${_CLYOPS_DEFAULT[$long]}"; fi
@@ -1493,8 +1608,9 @@ _clyops_schema_node() {
     if [[ -z "$path" ]]; then
         if [[ -n "$_CLYOPS_CONFIG_OPT" ]]; then
             _clyops_json_list "${_CLYOPS_CONFIG_PREFIXES[@]}"; local prefixes="$_r"
+            _clyops_json_list ${_CLYOPS_CONFIG_STRICT[@]+"${_CLYOPS_CONFIG_STRICT[@]}"}; local strict="$_r"
             _clyops_json_str "$_CLYOPS_CONFIG_OPT"
-            printf '\n  "config": {"option": %s, "prefixes": %s},' "$_r" "$prefixes"
+            printf '\n  "config": {"option": %s, "prefixes": %s, "strict": %s},' "$_r" "$prefixes" "$strict"
         else
             printf '\n  "config": null,'
         fi

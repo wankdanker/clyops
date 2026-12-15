@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -103,7 +104,7 @@ var (
 	reScheme     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]+:`)
 	reDotRel     = regexp.MustCompile(`^\.\.?(/|$)`)
 	reNewline    = regexp.MustCompile(`\r?\n`)
-	reInclude    = regexp.MustCompile(`^\s*@include\s+(.+)$`)
+	reInclude    = regexp.MustCompile(`^\s*@include(\?)?\s+(.+)$`)
 	reNonIdent   = regexp.MustCompile(`[^A-Za-z0-9_]`)
 )
 
@@ -737,6 +738,18 @@ type option struct {
 	searchDirs                       []string
 	secret                           bool
 	completer                        *completerDef
+	envName                          *string // SetOptionEnv's name; "" for none, nil for variable
+}
+
+// envVar is the environment variable the option reads (spec section 3, step 7), "" for none.
+func (o *option) envVar() string {
+	if o.kind == "array" || o.long == "help" {
+		return ""
+	}
+	if o.envName != nil {
+		return *o.envName
+	}
+	return o.variable
 }
 
 func (o *option) label() string {
@@ -847,6 +860,7 @@ type Cli struct {
 	commands            []command
 	configOption        string
 	configPrefixes      []string
+	configStrict        []string
 	raw                 map[string][]string // option long -> value(s)
 	argRaw              map[string][]string
 	argSet              map[string]bool
@@ -1161,9 +1175,36 @@ func (c *Cli) SetConfig(option, prefixes string) *Cli {
 	return c
 }
 
+// SetConfigStrict marks config prefixes (comma-separated, each one of SetConfig's) as the
+// program's own: a key under them that isn't an option is an error (spec section 4).
+func (c *Cli) SetConfigStrict(prefixes string) *Cli {
+	c.configStrict = nil
+	for _, p := range strings.Split(prefixes, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		if !slices.Contains(c.configPrefixes, p) {
+			panic("clyops: Strict config prefix '" + p + "' is not a config prefix")
+		}
+		c.configStrict = append(c.configStrict, p)
+	}
+	return c
+}
+
 // RequireCommand declares an external command the program needs.
 func (c *Cli) RequireCommand(name, description, installHint string) *Cli {
 	c.commands = append(c.commands, command{name, description, installHint})
+	return c
+}
+
+// SetOptionEnv reads the option long of this level from the environment variable
+// name instead of its variable name; "" makes it read none (spec section 1.3).
+func (c *Cli) SetOptionEnv(long, name string) *Cli {
+	opt := c.byLong[long]
+	if opt == nil {
+		panic("clyops: unknown option --" + long + " for optionEnv")
+	}
+	opt.envName = &name
 	return c
 }
 
@@ -1285,13 +1326,13 @@ func (c *Cli) Opt(variable, long, short, def, description string, groupAndRule .
 	if def == "flag" || def == "optional" {
 		value = ""
 	}
-	return c.add(&option{variable, long, short, kind, value, def == "", description, group, rule, nil, false, nil})
+	return c.add(&option{variable, long, short, kind, value, def == "", description, group, rule, nil, false, nil, nil})
 }
 
 // OptArray registers a repeatable option whose values accumulate into a list.
 func (c *Cli) OptArray(variable, long, short, description string, groupAndRule ...string) *Cli {
 	group, rule := groupRule(groupAndRule)
-	return c.add(&option{variable, long, short, "array", "", false, description, group, rule, nil, false, nil})
+	return c.add(&option{variable, long, short, "array", "", false, description, group, rule, nil, false, nil, nil})
 }
 
 // Arg registers a positional argument. An empty def makes it required.
@@ -1365,7 +1406,7 @@ func (c *Cli) ensureHelp() {
 		if c.byShort["h"] != nil {
 			short = ""
 		}
-		c.add(&option{"HELP", "help", short, "flag", "", false, "Show this help message and exit", "Global", "", nil, false, nil})
+		c.add(&option{"HELP", "help", short, "flag", "", false, "Show this help message and exit", "Global", "", nil, false, nil, nil})
 	}
 }
 
@@ -1628,8 +1669,8 @@ func (c *Cli) loadConfig() {
 	if v, ok := c.raw[opt.long]; ok {
 		path, set = v[0], true
 	}
-	if !set && c.Env[opt.variable] != "" {
-		path, source, set = c.Env[opt.variable], "env", true
+	if name := opt.envVar(); !set && name != "" && c.Env[name] != "" {
+		path, source, set = c.Env[name], "env", true
 	}
 	if !set && opt.def != "" {
 		path, source = opt.def, "default"
@@ -1674,28 +1715,35 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 	dir := filepath.Dir(path)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		panic(parseError("Config file not found: " + path))
+		panic(parseError("Config file not readable: " + path))
 	}
-	for _, line := range strings.Split(string(data), "\n") {
+	for n, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSuffix(line, "\r")
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
 			continue
 		}
 		if m := reInclude.FindStringSubmatch(line); m != nil {
-			target := strings.TrimSpace(m[1])
+			target := strings.TrimSpace(m[2])
 			if len(target) >= 2 && (target[0] == '"' || target[0] == '\'') && target[len(target)-1] == target[0] {
 				target = target[1 : len(target)-1]
 			}
-			c.readConfig(filepath.Join(dir, target), depth+1, stack)
+			target = filepath.Join(dir, target)
+			// `@include?` skips only a path that doesn't exist at all.
+			if m[1] != "" {
+				if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
+					continue
+				}
+			}
+			c.readConfig(target, depth+1, stack)
 			continue
 		}
-		body := line
+		body, prefix := line, ""
 		if len(c.configPrefixes) > 0 {
 			found := false
 			for _, p := range c.configPrefixes {
 				if strings.HasPrefix(line, p) {
-					body, found = line[len(p):], true
+					body, prefix, found = line[len(p):], p, true
 					break
 				}
 			}
@@ -1707,6 +1755,9 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 		key = strings.TrimPrefix(strings.TrimSpace(key), "--")
 		if !eq || key == "" {
 			continue
+		}
+		if slices.Contains(c.configStrict, prefix) && c.findSel(key) == nil {
+			panic(parseError(fmt.Sprintf("Unknown config key '%s' (prefix %s is strict) at %s:%d", key, prefix, path, n+1)))
 		}
 		c.config[key] = configValue{strings.TrimSpace(value), dir}
 	}
@@ -1737,15 +1788,15 @@ func (c *Cli) resolve() {
 			continue
 		}
 		envValue := ""
-		if opt.kind != "array" {
-			envValue = c.Env[opt.variable]
+		if name := opt.envVar(); name != "" {
+			envValue = c.Env[name]
 		}
 		switch {
 		case envValue != "":
 			if opt.kind == "flag" {
 				b, ok := boolWord(envValue)
 				if !ok {
-					panic(parseError(fmt.Sprintf("Environment variable %s must be a boolean, got '%s'", opt.variable, envValue)))
+					panic(parseError(fmt.Sprintf("Environment variable %s must be a boolean, got '%s'", opt.envVar(), envValue)))
 				}
 				envValue = strconv.FormatBool(b)
 			}
@@ -2256,6 +2307,7 @@ type schemaCommand struct {
 type schemaConfig struct {
 	Option   string   `json:"option"`
 	Prefixes []string `json:"prefixes"`
+	Strict   []string `json:"strict"`
 }
 
 type schemaBody struct {
@@ -2291,7 +2343,7 @@ func (c *Cli) JSONSchema() string {
 	body := c.schemaBody()
 	var config *schemaConfig
 	if c.configOption != "" {
-		config = &schemaConfig{c.configOption, append([]string{}, c.configPrefixes...)}
+		config = &schemaConfig{c.configOption, append([]string{}, c.configPrefixes...), append([]string{}, c.configStrict...)}
 	}
 	body.Config = &config
 	return jsonIndent(schema{1, c.Name, body})
@@ -2327,8 +2379,8 @@ func (c *Cli) schemaBody() schemaBody {
 			choices = strings.Split(r[7:], ",")
 		}
 		var env *string
-		if o.kind != "array" && o.long != "help" {
-			env = &o.variable
+		if name := o.envVar(); name != "" {
+			env = &name
 		}
 		s.Options = append(s.Options, schemaOption{o.long, o.short, o.variable, env, o.description, def, o.group, typ,
 			o.kind == "flag", o.kind == "array", o.required, r, choices, ruleSchema(r, c.root(), "--"+o.long), o.secret, o.completer != nil})

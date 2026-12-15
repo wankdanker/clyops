@@ -20,7 +20,7 @@ cli.argVariadic('EXTRA', 'Additional input files', 'file:exists');
 
 | Parameter | Meaning |
 | --- | --- |
-| variable | Key in resolved values and the environment variable the option reads, e.g. `PORT` (array options read none) |
+| variable | Key in resolved values and the environment variable the option reads, e.g. `PORT` (array options read none; `optionEnv` names another or none) |
 | long | Long option without `--`, e.g. `port` |
 | short | Single-character alias without `-`; empty means no alias |
 | default | Literal default, `flag`, `optional`, or empty for a required option |
@@ -44,7 +44,10 @@ designated metadata fields. See each native reference before translating a recip
 
 ## Values, precedence and flags
 
-Precedence is **command line → config → environment → default**. Integer, float,
+Precedence is **command line → config → environment → default**. An option reads
+the environment variable named like its variable; `optionEnv('port', 'APP_PORT')`
+(spelled per language, like `pathSearch`) makes it read another, and
+`optionEnv('notes', '')` none, which the schema shows as `env: null`. Integer, float,
 boolean and flag rules produce native typed values; arrays contain typed elements.
 Unset optional values are null/nil/None or the language's documented empty value.
 
@@ -119,9 +122,14 @@ cli.setPathSearch('input', ['assets', 'fixtures']);
 ```
 
 The last line requires an option named `input` to have been registered. Config is
-line-oriented: `send:port=443`, with `@include relative-file` for includes. Prefixes
+line-oriented: `send:port=443`, with `@include relative-file` for includes (later
+lines override earlier ones) and `@include? relative-file` for one that may be
+missing, such as a local override file. Prefixes
 select the program's keys; keys that aren't option names are ignored, so several
-programs can share one file. `--help-json-schema` reports the declaration as
+programs can share one file. To catch misspelled keys, mark the prefixes that are
+the program's own as strict with `cli.setConfigStrict('send:')` (opt-in): an
+unknown key under them is then an error naming the file and line. Keep prefixes
+that several programs read permissive. `--help-json-schema` reports the declaration as
 `config` (`{"option": "config", "prefixes": ["send:"]}`, or `null`), which is
 how `clyops-doc` writes a FILES section.
 

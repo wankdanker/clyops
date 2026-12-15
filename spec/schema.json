@@ -209,6 +209,14 @@
                 "minLength": 1
               },
               "description": "Line prefixes in declaration order; empty means every line."
+            },
+            "strict": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Strict prefixes (spec section 4), each also in prefixes: a key under them must be an option. Absent in older output: empty."
             }
           }
         }

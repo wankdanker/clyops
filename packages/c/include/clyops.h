@@ -59,8 +59,15 @@ void clyops_description(clyops_t* cli, const char* text);
 void clyops_epilog(clyops_t* cli, const char* text);
 /** `option` holds the config file path; `prefixes` is comma-separated. */
 void clyops_config(clyops_t* cli, const char* option, const char* prefixes);
+/** Mark config prefixes (comma-separated, each one of clyops_config's) as the program's own:
+ *  a key under them that isn't an option is an error (spec section 4). */
+void clyops_config_strict(clyops_t* cli, const char* prefixes);
 /** Require an executable on PATH during parsing; description and install_hint explain how to install it. */
 void clyops_require_command(clyops_t* cli, const char* command, const char* description, const char* install_hint);
+/** Read the option `long_name` of this level from the environment variable `name` instead of
+ *  its variable name; "" (or NULL) makes it read none (spec section 1.3). Exits 2 for an
+ *  unknown option. */
+void clyops_option_env(clyops_t* cli, const char* long_name, const char* name);
 /** Fallback dirs (colon-separated, relative to root) for bare relative values of a path option. */
 void clyops_path_search(clyops_t* cli, const char* long_name, const char* dirs);
 

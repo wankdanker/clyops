@@ -5,6 +5,40 @@ section here.
 
 ## [Unreleased]
 
+### Added
+
+- `optionEnv(long, NAME)` in every language (`setOptionEnv`, `set_option_env`, `option_env`,
+  `SetOptionEnv`, `clyops_option_env`): the option reads the environment variable `NAME` instead
+  of its variable name, or none when `NAME` is empty (spec section 1.3). `--help-json-schema`
+  shows the variable read as `env`, `null` for none, and the boolean error for a flag names it.
+- `clyops-config` (apps/config, Rust, spec section 17): `resolve` prints a config file stack's
+  effective values with the file and line of each and the include tree, `check` reports unknown
+  keys, invalid values and overridden lines against a tool's schema, `set` and `unset` edit one
+  line atomically (keeping mode and owner), and `argv` writes a program's command line from its
+  config, with secrets as environment entries. It ships in the clyops-dispatch archive. The Bash
+  library wraps it as `clyops_config_resolve`, `_check`, `_set`, `_unset` and `_argv`.
+- Strict config prefixes, opt-in, in every language: `configStrict(prefixes)` (spelled per
+  language, after `config`) marks prefixes that are the program's own, so an unknown key under them
+  is an error naming the file and line, anywhere in the include chain (spec section 4).
+  `--help-json-schema` lists them as `config.strict`. Programs that don't call it are unchanged.
+  `clyops-doc` names strict prefixes and `@include?` in a page's FILES section.
+- `@include? PATH` in config files: an optional include that is skipped when nothing exists at
+  `PATH`, in every language (spec section 4). A directory, a broken symlink or an unreadable file
+  is still an error, as are includes inside it, cycles, the depth limit and invalid values.
+
+### Fixed
+
+- A config file that exists but can't be read is now `Config file not readable: PATH` in every
+  language. Python, JavaScript and Ruby crashed with a stack trace, Rust, Go, C and Java called it
+  not found, and Bash carried on without the file.
+
+### Changed
+
+- Conformance cases now cover config `@include` (spec section 4): override order across nested
+  and sibling includes, flags and arrays, prefixes, include syntax, precedence against the command
+  line and environment, cycles, the depth limit and nested relative paths. The spec now says that
+  including the same file twice is allowed and how include depth is counted.
+
 ## [0.14.0] - 2026-12-08
 
 Batch runs with `clyops-each` (and `clyops-dispatch --each`) run any tool once per record of a

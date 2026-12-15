@@ -461,6 +461,18 @@ module Clyops
     Pathname.new(base).join(value).cleanpath.to_s
   end
 
+  # Whether nothing at all exists at `path` (a broken symlink exists).
+  # @param path [String] The path value.
+  # @return [Boolean] the documented result.
+  def missing?(path)
+    File.lstat(path)
+    false
+  rescue Errno::ENOENT
+    true
+  rescue SystemCallError
+    false
+  end
+
   # Resolve a path value against `base` (spec section 6).
   # @param value [Object] The value value.
   # @param base [String] The base value.
@@ -596,7 +608,15 @@ module Clyops
 
   # @private
   Option = Struct.new(:var, :long, :short, :kind, :default, :required, :description, :group, :rule, :search_dirs,
-                      :secret, :completer) do
+                      :secret, :completer, :env_name) do
+    # The environment variable the option reads (spec section 3, step 7), or nil for none.
+    def env
+      return nil if kind == "array" || long == "help"
+
+      name = env_name.nil? ? var : env_name
+      name.empty? ? nil : name
+    end
+
     def label
       head = short.empty? ? "    --#{long}" : "-#{short}, --#{long}"
       kind == "flag" ? head : "#{head}=<value>"
@@ -679,6 +699,7 @@ module Clyops
       @commands = []
       @config_option = ""
       @config_prefixes = []
+      @config_strict = []
       @raw = {}
       @arg_raw = {}
       @sources = {}
@@ -834,6 +855,19 @@ module Clyops
       self
     end
 
+    # Mark config prefixes (comma-separated, each one of set_config's) as the program's own:
+    # a key under them that isn't an option is an error (spec section 4).
+    # @param prefixes [String] The prefixes value.
+    # @return [Clyops::Cli] this CLI or the new child command.
+    def set_config_strict(prefixes)
+      strict = prefixes.split(",").map(&:strip).reject(&:empty?)
+      strict.each do |p|
+        raise DefinitionError, "Strict config prefix '#{p}' is not a config prefix" unless @config_prefixes.include?(p)
+      end
+      @config_strict = strict
+      self
+    end
+
     # Require a command on PATH; description and install_hint explain a missing executable.
     # @param command [String] The command value.
     # @param description [String] The description value.
@@ -841,6 +875,17 @@ module Clyops
     # @return [Clyops::Cli] this CLI or the new child command.
     def require_command(command, description, install_hint = "")
       @commands << [command, description, install_hint]
+      self
+    end
+
+    # Read the option `long` of this level from the environment variable `name` instead of its
+    # variable name; "" makes it read none (spec section 1.3).
+    # @param long [String] Long option name without --.
+    # @param name [String] The environment variable, or "" for none.
+    # @return [Clyops::Cli] this CLI or the new child command.
+    def set_option_env(long, name)
+      opt = @by_long[long] or raise DefinitionError, "Unknown option --#{long} for optionEnv"
+      opt.env_name = name
       self
     end
 
@@ -1300,14 +1345,14 @@ module Clyops
         end,
         "options" => @options.map do |o|
           { "name" => o.long, "shortName" => o.short, "variableName" => o.var,
-            "env" => o.kind == "array" || o.long == "help" ? nil : o.var, "description" => o.description,
+            "env" => o.env, "description" => o.description,
             "default" => o.kind == "flag" ? "false" : o.default, "group" => o.group, "type" => type_of.(o),
             "isFlag" => o.kind == "flag", "isArray" => o.kind == "array", "required" => o.required,
             "validation" => o.rule, "choices" => o.rule.start_with?("choice:") ? o.rule[7..].split(",", -1) : [],
             "schema" => Clyops.rule_schema(o.rule, @root, "--#{o.long}"), "secret" => o.secret,
             "dynamic" => !o.completer.nil? }
         end,
-        **(@parent ? {} : { "config" => @config_option.empty? ? nil : { "option" => @config_option, "prefixes" => @config_prefixes.dup } }),
+        **(@parent ? {} : { "config" => @config_option.empty? ? nil : { "option" => @config_option, "prefixes" => @config_prefixes.dup, "strict" => @config_strict.dup } }),
         "requiredCommands" => @commands.map { |c, d, h| { "command" => c, "description" => d, "installHint" => h } },
         "effects" => @effects,
         "constraints" => @constraints,
@@ -1571,8 +1616,8 @@ module Clyops
 
       path = @raw[opt.long]
       source = "cli"
-      if path.nil? && !@env[opt.var].to_s.empty?
-        path = @env[opt.var]
+      if path.nil? && opt.env && !@env[opt.env].to_s.empty?
+        path = @env[opt.env]
         source = "env"
       end
       if path.nil? && !opt.default.empty?
@@ -1609,19 +1654,29 @@ module Clyops
 
       stack[path] = true
       dir = File.dirname(path)
-      File.read(path, encoding: "UTF-8").split("\n", -1).each do |line|
+      text = begin
+        File.read(path, encoding: "UTF-8")
+      rescue SystemCallError
+        raise ParseError, "Config file not readable: #{path}"
+      end
+      text.split("\n", -1).each_with_index do |line, index|
         line = line.delete_suffix("\r")
         trimmed = line.strip
         next if trimmed.empty? || trimmed.start_with?("#")
 
-        if (m = line.match(/\A\s*@include\s+(.+)\z/))
-          target = m[1].strip
+        if (m = line.match(/\A\s*@include(\?)?\s+(.+)\z/))
+          target = m[2].strip
           quoted = target.match(/\A(['"])(.*)\1\z/)
           target = quoted[2] if quoted
-          read_config(Clyops.normpath(dir, target), depth + 1, stack)
+          target = Clyops.normpath(dir, target)
+          # `@include?` skips only a path that doesn't exist at all.
+          next if m[1] && Clyops.missing?(target)
+
+          read_config(target, depth + 1, stack)
           next
         end
         body = line
+        prefix = ""
         unless @config_prefixes.empty?
           prefix = @config_prefixes.find { |p| line.start_with?(p) }
           next if prefix.nil?
@@ -1631,6 +1686,9 @@ module Clyops
         key, eq, value = body.partition("=")
         key = key.strip.delete_prefix("--")
         next if eq.empty? || key.empty?
+        if @config_strict.include?(prefix) && !@selected.find_option(key, false)
+          raise ParseError, "Unknown config key '#{key}' (prefix #{prefix} is strict) at #{path}:#{index + 1}"
+        end
 
         @config[key] = [value.strip, dir]
       end
@@ -1657,11 +1715,11 @@ module Clyops
       options.each do |opt|
         next if @sources.key?(opt.long)
 
-        env_value = opt.kind == "array" ? nil : @env[opt.var]
+        env_value = opt.env && @env[opt.env]
         if !env_value.to_s.empty?
           if opt.kind == "flag"
             b = Clyops.bool_word(env_value)
-            raise ParseError, "Environment variable #{opt.var} must be a boolean, got '#{env_value}'" if b.nil?
+            raise ParseError, "Environment variable #{opt.env} must be a boolean, got '#{env_value}'" if b.nil?
 
             env_value = b.to_s
           end

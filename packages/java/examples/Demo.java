@@ -75,8 +75,12 @@ public class Demo {
         cli.opt("EXEC",     "exec",     "",  "optional",  "Program to run",        "Files",      "file:executable");
         cli.optArray("INCLUDE", "include", "I",           "Include directory",     "Files",      "path");
 
-        cli.setConfig("config", "demo:,shared:");
+        cli.setConfig("config", "demo:,shared:,own:");
+        cli.setConfigStrict("own:");
         cli.setPathSearch("config", "conf");
+        cli.setOptionEnv("level", "DEMO_LEVEL");
+        cli.setOptionEnv("quiet", "DEMO_QUIET");
+        cli.setOptionEnv("notes", "");
         cli.complete("host", Demo::hosts);
         cli.complete("rest", true, Demo::pagedHosts);
         cli.exclusive("endpoint", "addr");

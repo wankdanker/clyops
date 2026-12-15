@@ -28,8 +28,8 @@ cli.arg(NAME, description, default, rule);                  // all four argument
 cli.arg_variadic(NAME, description, rule);
 ```
 
-Metadata: `description`, `epilog`, `config(option, prefixes)`,
-`path_search(long, dirs)`,
+Metadata: `description`, `epilog`, `config(option, prefixes)`, `config_strict(prefixes)`,
+`option_env(long, name)`, `path_search(long, dirs)`,
 `complete(name, |req| Ok(vec![...]))` (completion values, §9.2; `req` is a
 `&CompleteRequest { words, prefix, limit, offset }`, the library filters by
 prefix and pages; returns `CompleteResult`, an error or panic keeps the rule's

@@ -257,7 +257,7 @@ Global:
 | **Precedence** | command line > config file > environment variable (named after the option's variable) > default |
 | **Validation** | `int`, `int:1-10`, `float:0-1`, `string:1-8`, `choice:a,b`, `bool`, `port`, `ip`, `hostname`, `url`, `email`, `uuid`, `json`, `json:SCHEMA`, `date:YYYY-MM-DD`, `regex:…`, `path`, `file:exists`, `file:readable`, `file:writable`, `file:executable`, `dir:exists`, `dir:writable`. Typed languages get converted values (`PORT` is an integer). |
 | **Paths** | path values become absolute, relative to wherever they came from: the cwd for the command line, the config file's directory for config values, the project root for defaults; optional search directories for bare names |
-| **Config files** | `prefix:key=value` lines, several prefixes per program, `@include` with cycle detection |
+| **Config files** | `prefix:key=value` lines, several prefixes per program, `@include` with cycle detection, `@include?` for optional files |
 | **Help** | generated `--help`, grouped and wrapped, showing defaults, accepted values and config values |
 | **Introspection** | `--help-json-schema` describes the whole interface ([spec/schema.json](spec/schema.json)) for UIs and tooling such as the [runner](apps/runner) |
 | **Completion** | `--completion bash\|zsh\|fish` prints a script that completes options, choices, files, directories and hosts |
@@ -339,6 +339,14 @@ subcommand can come from the record too. `--map` and `--auto` pass fields to the
 through its schema. Every record is checked before any runs, and a JSON-lines report makes
 `--resume` rerun only what failed or changed.
 
+## clyops-config
+
+[apps/config](apps/config) reads and edits config files without running the programs behind them:
+`clyops-config resolve run.cfg matcher: --json` prints each effective value with the file and line
+it came from, `check` reports unknown keys, invalid values and overridden lines against a tool's
+schema, `set` and `unset` change one line atomically, and `argv` turns a config into a command line.
+The Bash library wraps it as `clyops_config_*`.
+
 ## clyops-doc
 
 [apps/doc](apps/doc) turns any tool's `--help-json-schema` into documentation:
@@ -399,6 +407,7 @@ apps/
   doc/                    clyops-doc: man pages, Markdown and HTML from --help-json-schema (npm: clyops-doc)
   dispatch/               clyops-dispatch: a directory of tools as one command with subcommands
   each/                   clyops-each: run a tool once per record of a CSV, TSV, JSON or JSONL file
+  config/                 clyops-config: resolve, check and edit config files
   web/                    static SvelteKit REST API runner, packaged with clyops-api
   runner/                 desktop UI for clyops tools (Tauri + React)
 tools/

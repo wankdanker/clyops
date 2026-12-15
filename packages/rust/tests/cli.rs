@@ -160,7 +160,7 @@ fn commands() {
 
 #[test]
 fn role_registration_errors_panic() {
-    let cases: [(&str, fn()); 4] = [
+    let cases: [(&str, fn()); 5] = [
         ("Invalid role name '7up'", || {
             Cli::new().role("7up", "out", "X", "");
         }),
@@ -169,6 +169,9 @@ fn role_registration_errors_panic() {
         }),
         ("Unknown role direction 'both'", || {
             Cli::new().role("log", "both", "X", "");
+        }),
+        ("Strict config prefix 'x:' is not a config prefix", || {
+            Cli::new().config("config", "a:").config_strict("x:");
         }),
         ("Duplicate role 'log'", || {
             let mut c = Cli::new();
@@ -375,4 +378,12 @@ fn complete_values_follows_commands() {
     assert_eq!(cli.complete_values("target", "", 5, 0, &["db", "migrate", "-n", "x"]), Ok(page(&["-n", "x"], false)));
     assert_eq!(cli.complete_values("target", "", 5, 0, &["db"]), Err("No completer for 'target'".to_string()));
     assert_eq!(cli.complete_values("url", "", 5, 0, &[]), Err("No completer for 'url'".to_string()));
+}
+
+#[test]
+#[should_panic(expected = "Unknown option --b for optionEnv")]
+fn option_env_on_unknown_option_panics() {
+    let mut cli = Cli::new();
+    cli.opt("A", "a", "", "flag", "A");
+    cli.option_env("b", "");
 }

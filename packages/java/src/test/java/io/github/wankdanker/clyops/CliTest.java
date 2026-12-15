@@ -102,6 +102,8 @@ class CliTest {
             assertThrows(IllegalArgumentException.class, () -> new Cli("t").setEffects("sideways")).getMessage());
         assertEquals("Unknown option --b in constraint",
             assertThrows(IllegalArgumentException.class, () -> new Cli("t").opt("A", "a", "", "flag", "A").exclusive("a", "b")).getMessage());
+        assertEquals("Unknown option --b for optionEnv",
+            assertThrows(IllegalArgumentException.class, () -> new Cli("t").opt("A", "a", "", "flag", "A").setOptionEnv("b", "")).getMessage());
         assertEquals("Cannot mix commands and positional arguments",
             assertThrows(IllegalArgumentException.class, () -> new Cli("t").arg("x", "X", "").command("c", "C")).getMessage());
     }
@@ -156,6 +158,7 @@ class CliTest {
         cases.put("Invalid role name '7up'", () -> new Cli("t").role("7up", "out", "X"));
         cases.put("Invalid role name 'a:b'", () -> new Cli("t").role("a:b", "out", "X"));
         cases.put("Unknown role direction 'both'", () -> new Cli("t").role("log", "both", "X"));
+        cases.put("Strict config prefix 'x:' is not a config prefix", () -> new Cli("t").setConfig("config", "a:").setConfigStrict("x:"));
         cases.put("Duplicate role 'log'", () -> new Cli("t").role("log", "out", "X").role("log", "in", "Y"));
         cases.forEach((message, register) ->
             assertEquals(message, assertThrows(IllegalArgumentException.class, register::run).getMessage()));

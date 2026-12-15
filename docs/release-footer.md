@@ -4,7 +4,7 @@
 | | |
 | --- | --- |
 | **clyops runner** | Linux: `.deb`, `.rpm` or `.AppImage` (x64 `amd64`/`x86_64`, arm64 `arm64`/`aarch64`) · macOS: `_universal.dmg` · Windows: `_x64-setup.exe` or `_x64_en-US.msi` |
-| **clyops-dispatch** and **clyops-each** | `clyops-dispatch-<version>-<platform>.tar.gz` (Linux x64/arm64, macOS universal) or `-windows-x64.zip`, with both binaries |
+| **clyops-dispatch**, **clyops-each** and **clyops-config** | `clyops-dispatch-<version>-<platform>.tar.gz` (Linux x64/arm64, macOS universal) or `-windows-x64.zip`, with all three binaries |
 | **C** | `libclyops-<version>-<platform>.tar.gz` (static library + header) or `-src.tar.gz` |
 | **Bash** | `clyops.sh` |
 | **JavaScript / TypeScript** | `clyops-<version>.tgz` (`pnpm add ./clyops-<version>.tgz`) |

@@ -89,6 +89,11 @@ export interface SchemaConfig {
   option: string;
   /** Line prefixes in declaration order; empty when every line is read. */
   prefixes: string[];
+  /**
+   * Strict prefixes, each also in `prefixes`: a key under them must be an option (spec
+   * section 4). Absent in output from older versions, which means none.
+   */
+  strict?: string[];
 }
 
 /** An option relationship (spec section 1.6). */

@@ -81,6 +81,8 @@ class CliTest(unittest.TestCase):
             Cli(name="t").set_effects("sideways")
         with self.assertRaisesRegex(ValueError, "Unknown option --b in constraint"):
             Cli(name="t").opt("A", "a", "", "flag", "A").exclusive("a", "b")
+        with self.assertRaisesRegex(ValueError, "Unknown option --b for optionEnv"):
+            Cli(name="t").opt("A", "a", "", "flag", "A").set_option_env("b", "")
         with self.assertRaisesRegex(ValueError, "Cannot mix commands and positional arguments"):
             Cli(name="t").arg("x", "X").command("c", "C")
 
@@ -131,6 +133,8 @@ class CliTest(unittest.TestCase):
             (lambda: cli().role("7up", "out", "X"), "Invalid role name '7up'"),
             (lambda: cli().role("a:b", "out", "X"), "Invalid role name 'a:b'"),
             (lambda: cli().role("log", "both", "X"), "Unknown role direction 'both'"),
+            (lambda: cli().set_config("config", "a:").set_config_strict("x:"),
+             "Strict config prefix 'x:' is not a config prefix"),
             (lambda: cli().role("log", "out", "X").role("log", "in", "Y"), "Duplicate role 'log'"),
         ]:
             with self.assertRaisesRegex(ValueError, message):

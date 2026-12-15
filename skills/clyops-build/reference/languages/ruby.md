@@ -26,7 +26,7 @@ cli.arg_variadic NAME, description, rule = ""
 ```
 
 `group` and `rule` are positional. Metadata: `set_description`, `set_epilog`,
-`set_config(option, prefixes)`, `set_path_search(long, dirs)`,
+`set_config(option, prefixes)`, `set_config_strict(prefixes)`, `set_option_env(long, name)`, `set_path_search(long, dirs)`,
 `complete(name, paged: false) { |request| [...] }` (or `complete(name, callable)`;
 completion values, §9.2; `request` is a `Clyops::CompleteRequest` with `words`,
 `prefix`, `limit`, `offset`; `paged: true` means the block applies prefix,

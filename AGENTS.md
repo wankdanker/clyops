@@ -18,6 +18,7 @@ contract the libraries emit (`--help-json-schema`):
 | `packages/schema`, `packages/tools`, `packages/jobs` | Node: shared schema conversion, tool discovery and running, job queue |
 | `apps/dispatch` | `clyops-dispatch` (Rust) |
 | `apps/each` | `clyops-each` (Rust): a tool run per record of a data file; also `clyops-dispatch --each` (spec section 16) |
+| `apps/config` | `clyops-config` (Rust): resolve, check and edit config files; the Bash library's `clyops_config_*` wrap it (spec section 17) |
 | `apps/api`, `apps/mcp`, `apps/web`, `apps/runner` | HTTP API, MCP server, web runner, desktop runner |
 | `apps/doc` | `clyops-doc`: man pages, Markdown and HTML from `--help-json-schema` (spec section 15) |
 | `examples/scripts` | Clone-and-run example tools |
@@ -66,7 +67,7 @@ make completions        # completion files in sync + real-shell tests (needs zsh
 make lint               # tsc, ruff, mypy, rustfmt, clippy, shellcheck
 make check              # everything
 make python             # build + test + conformance for one package (js, bash, python, rust, c, go, ruby, java)
-make dispatch           # build + test clyops-dispatch and clyops-each
+make dispatch           # build + test clyops-dispatch, clyops-each and clyops-config
 
 python3 tools/conformance.py python -k config   # one implementation, filtered cases
 python3 tools/check-schema.py FILE              # validate a --help-json-schema document

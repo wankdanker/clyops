@@ -156,6 +156,15 @@ static int dies_with(void (*fn)(void), const char* message) {
 
 static void role_bad_name(void) { clyops_role(clyops_new("t"), "7up", "out", .description = "X"); }
 static void role_colon(void) { clyops_role(clyops_new("t"), "a:b", "out", .description = "X"); }
+static void strict_prefix(void) {
+    clyops_t* cli = clyops_new("t");
+    clyops_config(cli, "config", "a:");
+    clyops_config_strict(cli, "x:");
+}
+static void option_env_unknown(void) {
+    clyops_t* cli = clyops_new("t");
+    clyops_option_env(cli, "nope", "");
+}
 static void role_direction(void) { clyops_role(clyops_new("t"), "log", "both", .description = "X"); }
 static void role_duplicate(void) {
     clyops_t* cli = clyops_new("t");
@@ -256,6 +265,8 @@ static void test_roles(void) {
     CHECK(dies_with(role_bad_name, "Invalid role name '7up'"));
     CHECK(dies_with(role_colon, "Invalid role name 'a:b'"));
     CHECK(dies_with(role_direction, "Unknown role direction 'both'"));
+    CHECK(dies_with(strict_prefix, "Strict config prefix 'x:' is not a config prefix"));
+    CHECK(dies_with(option_env_unknown, "Unknown option --nope for optionEnv"));
     CHECK(dies_with(role_duplicate, "Duplicate role 'log'"));
     CHECK(dies_with(role_emit_unknown, "Unknown role 'nope'"));
     CHECK(dies_with(role_emit_input, "Role 'extra' is not an output"));

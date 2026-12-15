@@ -88,6 +88,21 @@ and read-only. A non-zero exit keeps the rule's shell completion. It doesn't
 validate: check the value after `clyops_run` if only listed values are allowed.
 See the [spec](../../spec/SPEC.md) sections 9.2 and 9.3.
 
+## Reading and editing config files
+
+`clyops_config_resolve`, `clyops_config_check`, `clyops_config_set` and
+`clyops_config_unset` run the `clyops-config` binary (spec section 17) with
+their arguments: `$CLYOPS_CONFIG_BIN`, or `clyops-config` on `PATH`.
+`clyops_config_argv WORDS ENV FILE PREFIX... --tool PROGRAM` fills two arrays,
+so a program that takes its options on the command line can run from config:
+
+```bash
+clyops_config_argv words env /etc/run.cfg mq-archive: --tool mq_archive
+env "${env[@]}" mq_archive "${words[@]}"
+```
+
+`env` holds `NAME=VALUE` for secret options, which never go into `words`.
+
 ## Parsing and errors
 
 Use `clyops_run` for a standalone program: it displays help/schema/completion and exits for those requests, or exits with status 1 on invalid input. Use the non-exiting `clyops_parse` variant in libraries and tests; check its outcome before reading resolved values. Registration errors (duplicate names, unknown rules, or commands mixed with positionals) are programming errors, distinct from invalid user input. See the native reference for the language's result and error types.

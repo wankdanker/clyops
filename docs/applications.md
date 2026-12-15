@@ -39,6 +39,21 @@ mytool --each creatives.csv --auto -- render     # the same from any dispatcher
 The [clyops-each guide](../apps/each/README.md) covers templates, mapping, parallel runs, the
 report and resuming.
 
+## Config files (clyops-config)
+
+`clyops-config` reads config files as a program reads them (prefixes, `@include`, last line wins)
+and edits them without disturbing anything else:
+
+```sh
+clyops-config resolve run.cfg matcher: matcher-serve: --json    # values with file and line
+clyops-config check run.cfg matcher: --tool matcher.sh          # unknown, invalid, overridden
+clyops-config set etc/a.cfg matcher-serve:store-shards=4 --in run.cfg
+```
+
+The [clyops-config guide](../apps/config/README.md) covers the reading modes, the check findings,
+editing and `argv`. In Bash, `clyops_config_resolve`, `_check`, `_set`, `_unset` and `_argv` wrap
+it.
+
 ## Desktop runner
 
 The runner lists tools and generates forms from their schemas, including commands,

@@ -85,6 +85,8 @@ class ClyopsTest < Minitest::Test
     assert_raises(Clyops::DefinitionError) { Clyops::Cli.new(name: "t").set_effects("sideways") }
     err = assert_raises(Clyops::DefinitionError) { Clyops::Cli.new(name: "t").opt("A", "a", "", "flag", "A").exclusive("a", "b") }
     assert_equal "Unknown option --b in constraint", err.message
+    err = assert_raises(Clyops::DefinitionError) { Clyops::Cli.new(name: "t").opt("A", "a", "", "flag", "A").set_option_env("b", "") }
+    assert_equal "Unknown option --b for optionEnv", err.message
     err = assert_raises(Clyops::DefinitionError) { Clyops::Cli.new(name: "t").arg("x", "X").command("c", "C") }
     assert_equal "Cannot mix commands and positional arguments", err.message
   end
@@ -135,6 +137,7 @@ class ClyopsTest < Minitest::Test
       [-> { cli.().role("7up", "out", "X") }, "Invalid role name '7up'"],
       [-> { cli.().role("a:b", "out", "X") }, "Invalid role name 'a:b'"],
       [-> { cli.().role("log", "both", "X") }, "Unknown role direction 'both'"],
+      [-> { cli.().set_config("config", "a:").set_config_strict("x:") }, "Strict config prefix 'x:' is not a config prefix"],
       [-> { cli.().role("log", "out", "X").role("log", "in", "Y") }, "Duplicate role 'log'"]
     ].each do |register, message|
       assert_equal message, assert_raises(Clyops::DefinitionError, &register).message

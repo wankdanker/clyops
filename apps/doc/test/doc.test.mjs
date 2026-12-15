@@ -91,15 +91,22 @@ test('a program: arguments, options, streams, notes, environment, files, exit st
   assert.match(md, /- `-t, --tag=<value>`: [^\n]*\(repeatable[^\n)]*\)/);
   assert.doesNotMatch(md, /environment: TAG|- `TAG`/);
   assert.match(md, /- `PORT`: Sets --port\./);
+  // optionEnv (spec section 1.3): another variable, or none.
+  assert.match(md, /- `--level=<value>`: Level \(accepts: integer; environment: DEMO_LEVEL\)/);
+  assert.match(md, /- `DEMO_QUIET`: Sets --quiet\./);
+  assert.doesNotMatch(md, /environment: NOTES|- `NOTES`/);
   // A schema from before `env` existed gets the same answer from variableName.
+  const byVariable = { ...demo, options: demo.options.map((o) => ({ ...o, env: o.isArray || o.name === 'help' ? null : o.variableName })) };
   const older = { ...demo, options: demo.options.map(({ env, ...o }) => o) };
-  assert.equal(document(older, 'markdown', { date: '2026-10-21' }), md);
+  assert.equal(document(older, 'markdown', { date: '2026-10-21' }), document(byVariable, 'markdown', { date: '2026-10-21' }));
 });
 
 test('files: the declared config file, and none without one', () => {
   const md = document(demo, 'markdown', { date: '2026-10-21' });
   assert.match(md, /## FILES\n\nThe config file is the one named by --config or CONFIG, resolved against the current directory\./);
-  assert.match(md, /one key=value per line, on lines starting with demo: or shared:\./);
+  assert.match(md, /one key=value per line, on lines starting with demo: or shared: or own:\./);
+  assert.match(md, /@include\? PATH does the same when the file exists/);
+  assert.match(md, /A key that isn't an option is an error on lines starting with own:\./);
   assert.match(md, /```\ndemo:color=auto\n```/);
   assert.match(md, /command line takes precedence over the config file/);
   const plain = document(tasks, 'markdown', { date: '2026-10-21' });

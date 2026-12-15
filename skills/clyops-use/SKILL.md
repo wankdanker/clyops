@@ -97,6 +97,11 @@ first, show it, then run for real once confirmed.
   fields to options through the schema. Run it with `--dry-run` first: it checks
   every record and prints the command lines without running anything. Add
   `--report FILE`, so a later run with `--resume` reruns only what failed.
+- **Config files**: to see which value a tool will read and where it came from,
+  use `clyops-config resolve FILE PREFIX... --json`; `clyops-config check FILE
+  PREFIX... --tool NAME` finds misspelled keys and invalid values. Change a
+  value with `clyops-config set FILE PREFIX:KEY=VALUE` rather than editing the
+  file by hand: it touches one line and writes atomically.
 
 ## 5. Handle input and output
 

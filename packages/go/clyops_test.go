@@ -166,6 +166,7 @@ func mustPanic(t *testing.T, want string, fn func()) {
 func TestNewRegistrationErrors(t *testing.T) {
 	mustPanic(t, "unknown effect 'sideways'", func() { New().SetEffects("sideways") })
 	mustPanic(t, "unknown option --b in constraint", func() { New().Opt("A", "a", "", "flag", "A").Exclusive("a", "b") })
+	mustPanic(t, "unknown option --b for optionEnv", func() { New().Opt("A", "a", "", "flag", "A").SetOptionEnv("b", "") })
 	mustPanic(t, "cannot mix commands and positional arguments", func() { New().Arg("x", "X", "").Command("c", "C") })
 }
 
@@ -245,6 +246,7 @@ func TestRoleRegistrationErrors(t *testing.T) {
 	mustPanic(t, "invalid role name '7up'", func() { New().Role("7up", "out", "X", "", nil) })
 	mustPanic(t, "invalid role name 'a:b'", func() { New().Role("a:b", "out", "X", "", nil) })
 	mustPanic(t, "unknown role direction 'both'", func() { New().Role("log", "both", "X", "", nil) })
+	mustPanic(t, "Strict config prefix 'x:' is not a config prefix", func() { New().SetConfig("config", "a:").SetConfigStrict("x:") })
 	mustPanic(t, "duplicate role 'log'", func() { New().Role("log", "out", "X", "", nil).Role("log", "in", "Y", "", nil) })
 }
 

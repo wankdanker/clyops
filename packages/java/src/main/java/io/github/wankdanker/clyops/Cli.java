@@ -76,7 +76,7 @@ public class Cli {
     private static final Pattern DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]+:");
     private static final Pattern DOT_RELATIVE = Pattern.compile("^\\.\\.?(/|$)");
-    private static final Pattern INCLUDE = Pattern.compile("\\s*@include\\s+(.+)");
+    private static final Pattern INCLUDE = Pattern.compile("\\s*@include(\\?)?\\s+(.+)");
 
     static Boolean boolWord(String value) {
         return switch (value.toLowerCase()) {
@@ -558,10 +558,19 @@ public class Cli {
         List<String> searchDirs = List.of();
         boolean secret;
         CompleterDef completer;
+        /** setOptionEnv's name: "" for none, null for var. */
+        String envName;
 
         Option(String var, String lng, String shrt, String kind, String def, boolean required, String description, String group, String rule) {
             this.var = var; this.lng = lng; this.shrt = shrt; this.kind = kind; this.def = def;
             this.required = required; this.description = description; this.group = group; this.rule = rule;
+        }
+
+        /** The environment variable the option reads (spec section 3, step 7), or null for none. */
+        String env() {
+            if (kind.equals("array") || lng.equals("help")) return null;
+            String name = envName == null ? var : envName;
+            return name.isEmpty() ? null : name;
         }
 
         String label() {
@@ -599,6 +608,7 @@ public class Cli {
     private final List<Command> commands = new ArrayList<>();
     private String configOption = "";
     private List<String> configPrefixes = List.of();
+    private List<String> configStrict = List.of();
     private Map<String, List<String>> raw = new HashMap<>();
     private Map<String, List<String>> argRaw = new HashMap<>();
     private Map<String, String> sources = new HashMap<>();
@@ -910,9 +920,42 @@ public class Cli {
         return this;
     }
 
+    /**
+     * Mark config prefixes (comma-separated, each one of {@link #setConfig}'s) as the program's
+     * own: a key under them that isn't an option is an error (spec section 4).
+     *
+     * @param prefixes the strict prefixes, comma-separated
+     * @return this
+     */
+    public Cli setConfigStrict(String prefixes) {
+        List<String> list = new ArrayList<>();
+        for (String p : prefixes.split(",")) {
+            if (p.strip().isEmpty()) continue;
+            if (!configPrefixes.contains(p.strip())) throw new IllegalArgumentException("Strict config prefix '" + p.strip() + "' is not a config prefix");
+            list.add(p.strip());
+        }
+        this.configStrict = list;
+        return this;
+    }
+
     /** Declare an external command the program needs. */
     public Cli requireCommand(String command, String description, String installHint) {
         commands.add(new Command(command, description, installHint));
+        return this;
+    }
+
+    /**
+     * Read the option {@code lng} of this level from the environment variable {@code name} instead of its
+     * variable name; {@code ""} makes it read none (spec section 1.3).
+     *
+     * @param lng  the option's long name
+     * @param name the environment variable, or {@code ""} for none
+     * @return this CLI
+     */
+    public Cli setOptionEnv(String lng, String name) {
+        Option opt = byLong.get(lng);
+        if (opt == null) throw new IllegalArgumentException("Unknown option --" + lng + " for optionEnv");
+        opt.envName = name;
         return this;
     }
 
@@ -1248,8 +1291,8 @@ public class Cli {
         if (opt == null) return;
         String path = raw.containsKey(opt.lng) ? raw.get(opt.lng).get(0) : null;
         String source = "cli";
-        if (path == null && !env.getOrDefault(opt.var, "").isEmpty()) {
-            path = env.get(opt.var);
+        if (path == null && opt.env() != null && !env.getOrDefault(opt.env(), "").isEmpty()) {
+            path = env.get(opt.env());
             source = "env";
         }
         if (path == null && !opt.def.isEmpty()) {
@@ -1288,24 +1331,30 @@ public class Cli {
         try {
             text = Files.readString(Paths.get(path), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new ParseError("Config file not found: " + path);
+            throw new ParseError("Config file not readable: " + path);
         }
-        for (String line : text.split("\n", -1)) {
+        String[] lines = text.split("\n", -1);
+        for (int index = 0; index < lines.length; index++) {
+            String line = lines[index];
             if (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
             String trimmed = line.strip();
             if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
             Matcher include = INCLUDE.matcher(line);
             if (include.matches()) {
-                String target = include.group(1).strip();
+                String target = include.group(2).strip();
                 if (target.length() >= 2 && (target.charAt(0) == '"' || target.charAt(0) == '\'') && target.charAt(target.length() - 1) == target.charAt(0)) {
                     target = target.substring(1, target.length() - 1);
                 }
-                readConfig(normpath(dir, target), depth + 1, stack);
+                target = normpath(dir, target);
+                // `@include?` skips only a path that doesn't exist at all.
+                if (include.group(1) != null && Files.notExists(Paths.get(target), java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
+                readConfig(target, depth + 1, stack);
                 continue;
             }
             String body = line;
+            String prefix = "";
             if (!configPrefixes.isEmpty()) {
-                String prefix = null;
+                prefix = null;
                 for (String p : configPrefixes) {
                     if (line.startsWith(p)) {
                         prefix = p;
@@ -1320,6 +1369,9 @@ public class Cli {
             String key = body.substring(0, eqAt).strip();
             if (key.startsWith("--")) key = key.substring(2);
             if (key.isEmpty()) continue;
+            if (configStrict.contains(prefix) && selected.findOption(key, false) == null) {
+                throw new ParseError("Unknown config key '" + key + "' (prefix " + prefix + " is strict) at " + path + ":" + (index + 1));
+            }
             config.put(key, new ConfigValue(body.substring(eqAt + 1).strip(), dir));
         }
         stack.remove(path);
@@ -1338,11 +1390,11 @@ public class Cli {
 
         for (Option opt : options) {
             if (sources.containsKey(opt.lng)) continue;
-            String envValue = opt.kind.equals("array") ? null : env.get(opt.var);
+            String envValue = opt.env() == null ? null : env.get(opt.env());
             if (envValue != null && !envValue.isEmpty()) {
                 if (opt.kind.equals("flag")) {
                     Boolean b = boolWord(envValue);
-                    if (b == null) throw new ParseError("Environment variable " + opt.var + " must be a boolean, got '" + envValue + "'");
+                    if (b == null) throw new ParseError("Environment variable " + opt.env() + " must be a boolean, got '" + envValue + "'");
                     envValue = b.toString();
                 }
                 raw.put(opt.lng, new ArrayList<>(List.of(envValue)));
@@ -1668,7 +1720,7 @@ public class Cli {
             m.put("name", o.lng);
             m.put("shortName", o.shrt);
             m.put("variableName", o.var);
-            m.put("env", o.kind.equals("array") || o.lng.equals("help") ? null : o.var);
+            m.put("env", o.env());
             m.put("description", o.description);
             m.put("default", o.kind.equals("flag") ? "false" : o.def);
             m.put("group", o.group);
@@ -1690,6 +1742,7 @@ public class Cli {
                 config = new LinkedHashMap<>();
                 config.put("option", configOption);
                 config.put("prefixes", new ArrayList<>(configPrefixes));
+                config.put("strict", new ArrayList<>(configStrict));
             }
             out.put("config", config);
         }

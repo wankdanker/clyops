@@ -478,6 +478,17 @@ def validate(value: str, rule: str, name: str) -> Scalar:
     return value
 
 
+def _missing(path: str) -> bool:
+    """Whether nothing at all exists at `path` (a broken symlink exists)."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def resolve_path(value: str, base: str, search_dirs: Sequence[str] = ()) -> str:
     """Resolve a path value against `base` (spec section 6)."""
     if not value or value in ("-", "disabled", "optional"):
@@ -586,6 +597,15 @@ class _Option:
     search_dirs: List[str] = field(default_factory=list)
     secret: bool = False
     completer: Optional[_CompleterDef] = None
+    env_name: Optional[str] = None  # set_option_env's name; "" for none, None for var
+
+    @property
+    def env(self) -> Optional[str]:
+        """The environment variable the option reads (spec section 3, step 7), or None."""
+        if self.kind == "array" or self.long == "help":
+            return None
+        name = self.var if self.env_name is None else self.env_name
+        return name or None
 
     @property
     def label(self) -> str:
@@ -650,6 +670,7 @@ class Cli:
         self._commands: List[tuple] = []
         self._config_option = ""
         self._config_prefixes: List[str] = []
+        self._config_strict: List[str] = []
         self._raw: Dict[str, Union[str, List[str]]] = {}
         self._arg_raw: Dict[str, Union[str, List[str]]] = {}
         self._sources: Dict[str, str] = {}
@@ -872,6 +893,16 @@ class Cli:
         self._config_prefixes = [p.strip() for p in prefixes.split(",") if p.strip()]
         return self
 
+    def set_config_strict(self, prefixes: str) -> "Cli":
+        """Mark config prefixes (comma-separated, each one of set_config's) as the program's own:
+        a key under them that isn't an option is an error (spec section 4)."""
+        strict = [p.strip() for p in prefixes.split(",") if p.strip()]
+        for p in strict:
+            if p not in self._config_prefixes:
+                raise ValueError(f"Strict config prefix '{p}' is not a config prefix")
+        self._config_strict = strict
+        return self
+
     def require_command(self, command: str, description: str, install_hint: str = "") -> "Cli":
         """Require an executable on PATH when parsing; description and install_hint explain how to install it."""
         self._commands.append((command, description, install_hint))
@@ -884,6 +915,15 @@ class Cli:
         opt.search_dirs = [os.path.normpath(os.path.join(self.root, d)) for d in items if d]
         if not opt.rule:
             opt.rule = "path"
+        return self
+
+    def set_option_env(self, long: str, name: str) -> "Cli":
+        """Read the option `long` of this level from the environment variable `name` instead of
+        its variable name; "" makes it read none (spec section 1.3)."""
+        opt = self._by_long.get(long)
+        if opt is None:
+            raise ValueError(f"Unknown option --{long} for optionEnv")
+        opt.env_name = name
         return self
 
     def complete(self, name: str, fn: Completer, paged: bool = False) -> "Cli":
@@ -1150,8 +1190,8 @@ class Cli:
             return
         path, source = self._raw.get(opt.long), "cli"
         assert not isinstance(path, list)
-        if path is None and self.env.get(opt.var):
-            path, source = self.env[opt.var], "env"
+        if path is None and opt.env and self.env.get(opt.env):
+            path, source = self.env[opt.env], "env"
         if path is None and opt.default:
             path, source = opt.default, "default"
         if not path or path == "disabled":
@@ -1183,20 +1223,27 @@ class Cli:
             raise _ParseError(f"Circular config include detected: {path}")
         stack.add(path)
         directory = os.path.dirname(path)
-        with open(path, encoding="utf-8", newline="") as fh:
-            lines = fh.read().split("\n")
-        for line in lines:
+        try:
+            with open(path, encoding="utf-8", newline="") as fh:
+                lines = fh.read().split("\n")
+        except OSError:
+            raise _ParseError(f"Config file not readable: {path}") from None
+        for number, line in enumerate(lines, 1):
             line = line[:-1] if line.endswith("\r") else line
             trimmed = line.strip()
             if not trimmed or trimmed.startswith("#"):
                 continue
-            include = re.match(r"\s*@include\s+(.+)$", line)
+            include = re.match(r"\s*@include(\?)?\s+(.+)$", line)
             if include:
-                target = include.group(1).strip()
+                target = include.group(2).strip()
                 quoted = re.fullmatch(r"(['\"])(.*)\1", target)
                 if quoted:
                     target = quoted.group(2)
-                self._read_config(os.path.normpath(os.path.join(directory, target)), depth + 1, stack)
+                target = os.path.normpath(os.path.join(directory, target))
+                # `@include?` skips only a path that doesn't exist at all.
+                if include.group(1) and _missing(target):
+                    continue
+                self._read_config(target, depth + 1, stack)
                 continue
             if self._config_prefixes:
                 prefix = next((p for p in self._config_prefixes if line.startswith(p)), None)
@@ -1204,13 +1251,15 @@ class Cli:
                     continue
                 body = line[len(prefix):]
             else:
-                body = line
+                prefix, body = "", line
             key, eq, value = body.partition("=")
             key = key.strip()
             if key.startswith("--"):
                 key = key[2:]
             if not eq or not key:
                 continue
+            if prefix in self._config_strict and not self._selected._find(key, False):
+                raise _ParseError(f"Unknown config key '{key}' (prefix {prefix} is strict) at {path}:{number}")
             self._config[key] = (value.strip(), directory)
         stack.discard(path)
 
@@ -1232,12 +1281,12 @@ class Cli:
         for opt in options:
             if opt.long in self._sources:
                 continue
-            env_value = None if opt.kind == "array" else self.env.get(opt.var)
+            env_value = None if opt.env is None else self.env.get(opt.env)
             if env_value:
                 if opt.kind == "flag":
                     b = _bool_word(env_value)
                     if b is None:
-                        raise _ParseError(f"Environment variable {opt.var} must be a boolean, got '{env_value}'")
+                        raise _ParseError(f"Environment variable {opt.env} must be a boolean, got '{env_value}'")
                     env_value = "true" if b else "false"
                 self._raw[opt.long] = env_value
                 self._sources[opt.long] = "env"
@@ -1499,14 +1548,15 @@ class Cli:
             } for a in self._args],
             "options": [{
                 "name": o.long, "shortName": o.short, "variableName": o.var,
-                "env": None if o.kind == "array" or o.long == "help" else o.var, "description": o.description,
+                "env": o.env, "description": o.description,
                 "default": "false" if o.kind == "flag" else o.default, "group": o.group, "type": type_of(o),
                 "isFlag": o.kind == "flag", "isArray": o.kind == "array", "required": o.required,
                 "validation": o.rule, "choices": o.rule[7:].split(",") if o.rule.startswith("choice:") else [],
                 "schema": _rule_schema(o.rule, self.root, f"--{o.long}"), "secret": o.secret,
                 "dynamic": o.completer is not None,
             } for o in self._options],
-            **({} if self._parent else {"config": {"option": self._config_option, "prefixes": list(self._config_prefixes)}
+            **({} if self._parent else {"config": {"option": self._config_option, "prefixes": list(self._config_prefixes),
+                                                     "strict": list(self._config_strict)}
                                         if self._config_option else None}),
             "requiredCommands": [{"command": c, "description": d, "installHint": h} for c, d, h in self._commands],
             "effects": self._effects,
