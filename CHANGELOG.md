@@ -17,6 +17,7 @@ section here.
   language, after `config`) marks prefixes that are the program's own, so an unknown key under them
   is an error naming the file and line, anywhere in the include chain (spec section 4).
   `--help-json-schema` lists them as `config.strict`. Programs that don't call it are unchanged.
+  `clyops-doc` names strict prefixes and `@include?` in a page's FILES section.
 - `@include? PATH` in config files: an optional include that is skipped when nothing exists at
   `PATH`, in every language (spec section 4). A directory, a broken symlink or an unreadable file
   is still an error, as are includes inside it, cycles, the depth limit and invalid values.

@@ -99,7 +99,9 @@ test('a program: arguments, options, streams, notes, environment, files, exit st
 test('files: the declared config file, and none without one', () => {
   const md = document(demo, 'markdown', { date: '2026-10-21' });
   assert.match(md, /## FILES\n\nThe config file is the one named by --config or CONFIG, resolved against the current directory\./);
-  assert.match(md, /one key=value per line, on lines starting with demo: or shared:\./);
+  assert.match(md, /one key=value per line, on lines starting with demo: or shared: or own:\./);
+  assert.match(md, /@include\? PATH does the same when the file exists/);
+  assert.match(md, /A key that isn't an option is an error on lines starting with own:\./);
   assert.match(md, /```\ndemo:color=auto\n```/);
   assert.match(md, /command line takes precedence over the config file/);
   const plain = document(tasks, 'markdown', { date: '2026-10-21' });
