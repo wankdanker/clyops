@@ -91,9 +91,13 @@ a JSON Schema for each document or line: JSON text as a string, any other value 
 exits on failure, and returns the values.
 </section><section id="Cli.RunArgs"><h2>Cli.RunArgs</h2><pre><code>func (c *Cli) RunArgs(argv []string) Values</code></pre><p>RunArgs is Run with an explicit argv (without the program name).
 </section><section id="Cli.SetConfig"><h2>Cli.SetConfig</h2><pre><code>func (c *Cli) SetConfig(option, prefixes string) *Cli</code></pre><p>SetConfig names the option holding a config file path; prefixes is comma-separated.
+</section><section id="Cli.SetConfigStrict"><h2>Cli.SetConfigStrict</h2><pre><code>func (c *Cli) SetConfigStrict(prefixes string) *Cli</code></pre><p>SetConfigStrict marks config prefixes (comma-separated, each one of SetConfig&apos;s) as the
+program&apos;s own: a key under them that isn&apos;t an option is an error (spec section 4).
 </section><section id="Cli.SetDescription"><h2>Cli.SetDescription</h2><pre><code>func (c *Cli) SetDescription(text string) *Cli</code></pre><p>SetDescription sets the text shown under the usage line.
 </section><section id="Cli.SetEffects"><h2>Cli.SetEffects</h2><pre><code>func (c *Cli) SetEffects(effects ...string) *Cli</code></pre><p>SetEffects declares what running the program does: read-only, idempotent, destructive, network.
 </section><section id="Cli.SetEpilog"><h2>Cli.SetEpilog</h2><pre><code>func (c *Cli) SetEpilog(text string) *Cli</code></pre><p>SetEpilog sets the text shown at the end of the help.
+</section><section id="Cli.SetOptionEnv"><h2>Cli.SetOptionEnv</h2><pre><code>func (c *Cli) SetOptionEnv(long, name string) *Cli</code></pre><p>SetOptionEnv reads the option long of this level from the environment variable
+name instead of its variable name; &quot;&quot; makes it read none (spec section 1.3).
 </section><section id="Cli.SetPathSearch"><h2>Cli.SetPathSearch</h2><pre><code>func (c *Cli) SetPathSearch(long, dirs string) *Cli</code></pre><p>SetPathSearch gives fallback directories (colon-separated, relative to Root)
 for bare relative values of a path option.
 </section><section id="Cli.SetStdin"><h2>Cli.SetStdin</h2><pre><code>func (c *Cli) SetStdin(description, contentType string) *Cli</code></pre><p>SetStdin declares what the program reads on stdin; contentType is a MIME type or a comma-separated list.

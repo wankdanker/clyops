@@ -66,7 +66,7 @@ clyops_run &quot;$@&quot;                                           # CLYOPS_COM
 </code></pre>
 <p>A command's registrations are recorded and made when the command is selected, so sibling commands can reuse option names; register the program's own options before its commands. Commands share the program's options (accepted before or after the command words) and config file;
 each has its own help (<code>mytool db migrate --help</code>), schema and completion. See the
-<a href="https://github.com/wankdanker/clyops/blob/51e8039e1c470268f0085c42c28dbb11d7ab1025/spec/SPEC.md">spec</a> sections 1.3 to 1.7.</p>
+<a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/spec/SPEC.md">spec</a> sections 1.3 to 1.7.</p>
 <h2 id="completion-values-from-your-program">Completion values from your program</h2>
 <p><code>clyops_complete NAME FUNCTION</code> lists an option's or argument's values for values
 only the program can find, such as the instances registered in a directory.
@@ -88,7 +88,17 @@ clyops_complete customer customers paged
 <p>The function runs only when values are asked for, on every Tab, so keep it quick
 and read-only. A non-zero exit keeps the rule's shell completion. It doesn't
 validate: check the value after <code>clyops_run</code> if only listed values are allowed.
-See the <a href="https://github.com/wankdanker/clyops/blob/51e8039e1c470268f0085c42c28dbb11d7ab1025/spec/SPEC.md">spec</a> sections 9.2 and 9.3.</p>
+See the <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/spec/SPEC.md">spec</a> sections 9.2 and 9.3.</p>
+<h2 id="reading-and-editing-config-files">Reading and editing config files</h2>
+<p><code>clyops_config_resolve</code>, <code>clyops_config_check</code>, <code>clyops_config_set</code> and
+<code>clyops_config_unset</code> run the <code>clyops-config</code> binary (spec section 17) with
+their arguments: <code>$CLYOPS_CONFIG_BIN</code>, or <code>clyops-config</code> on <code>PATH</code>.
+<code>clyops_config_argv WORDS ENV FILE PREFIX... --tool PROGRAM</code> fills two arrays,
+so a program that takes its options on the command line can run from config:</p>
+<pre><code class="language-bash">clyops_config_argv words env /etc/run.cfg mq-archive: --tool mq_archive
+env &quot;${env[@]}&quot; mq_archive &quot;${words[@]}&quot;
+</code></pre>
+<p><code>env</code> holds <code>NAME=VALUE</code> for secret options, which never go into <code>words</code>.</p>
 <h2 id="parsing-and-errors">Parsing and errors</h2>
 <p>Use <code>clyops_run</code> for a standalone program: it displays help/schema/completion and exits for those requests, or exits with status 1 on invalid input. Use the non-exiting <code>clyops_parse</code> variant in libraries and tests; check its outcome before reading resolved values. Registration errors (duplicate names, unknown rules, or commands mixed with positionals) are programming errors, distinct from invalid user input. See the native reference for the language's result and error types.</p>
 <h2 id="more-recipes">More recipes</h2>

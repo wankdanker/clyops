@@ -49,7 +49,7 @@ cli.argVariadic('EXTRA', 'Additional input files', 'file:exists');
 <tbody>
 <tr>
 <td>variable</td>
-<td>Key in resolved values and the environment variable the option reads, e.g. <code>PORT</code> (array options read none)</td>
+<td>Key in resolved values and the environment variable the option reads, e.g. <code>PORT</code> (array options read none; <code>optionEnv</code> names another or none)</td>
 </tr>
 <tr>
 <td>long</td>
@@ -129,7 +129,10 @@ it required. A CLI level contains positionals or subcommands, not both.</p>
 <p>Rust puts option <code>group</code> and <code>rule</code> on the returned registration handle; C uses
 designated metadata fields. See each native reference before translating a recipe.</p>
 <h2 id="values-precedence-and-flags">Values, precedence and flags</h2>
-<p>Precedence is <strong>command line → config → environment → default</strong>. Integer, float,
+<p>Precedence is <strong>command line → config → environment → default</strong>. An option reads
+the environment variable named like its variable; <code>optionEnv('port', 'APP_PORT')</code>
+(spelled per language, like <code>pathSearch</code>) makes it read another, and
+<code>optionEnv('notes', '')</code> none, which the schema shows as <code>env: null</code>. Integer, float,
 boolean and flag rules produce native typed values; arrays contain typed elements.
 Unset optional values are null/nil/None or the language's documented empty value.</p>
 <p><code>--verbose</code> enables a flag; <code>--no-verbose</code> explicitly disables it and overrides an
@@ -146,11 +149,11 @@ field types in TypeScript, Python or Ruby.</p>
 <code>uuid</code>, <code>json</code>, <code>json:SCHEMA</code>, <code>date:YYYY-MM-DD</code>, <code>path</code>, <code>file:exists</code>, <code>file:readable</code>, <code>file:writable</code>,
 <code>file:executable</code>, <code>dir:exists</code> and <code>dir:writable</code>. Parameterized rules include <code>int:1-10</code>,
 <code>float:0-1</code>, <code>string:1-100</code>, <code>choice:red,green,blue</code> and <code>regex:PATTERN</code>.
-See <a href="https://github.com/wankdanker/clyops/blob/51e8039e1c470268f0085c42c28dbb11d7ab1025/spec/SPEC.md#5-validation-rules">spec section 5</a> for ranges and exact behavior.</p>
+See <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/spec/SPEC.md#5-validation-rules">spec section 5</a> for ranges and exact behavior.</p>
 <p>Use <code>file:executable</code> for an option that names a program to run (<code>--ffmpeg</code>): a bare
 name must be on <code>PATH</code> and stays as given, and anything with a <code>/</code> must be an executable
 file. It also tells servers that run tools for remote callers not to take that option
-from them (<a href="https://github.com/wankdanker/clyops/blob/51e8039e1c470268f0085c42c28dbb11d7ab1025/spec/SPEC.md#13-json-input-toargv">spec section 13</a>), and shells complete
+from them (<a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/spec/SPEC.md#13-json-input-toargv">spec section 13</a>), and shells complete
 command names for it.</p>
 <p>Use <code>json</code> for an option that takes structured data (<code>--meta '{&quot;lang&quot;: &quot;en&quot;}'</code>): the
 value must be one JSON value, and stays the text as given for the program to parse.
@@ -188,16 +191,21 @@ cli.setConfig('config', 'send:');
 cli.setPathSearch('input', ['assets', 'fixtures']);
 </code></pre>
 <p>The last line requires an option named <code>input</code> to have been registered. Config is
-line-oriented: <code>send:port=443</code>, with <code>@include relative-file</code> for includes. Prefixes
+line-oriented: <code>send:port=443</code>, with <code>@include relative-file</code> for includes (later
+lines override earlier ones) and <code>@include? relative-file</code> for one that may be
+missing, such as a local override file. Prefixes
 select the program's keys; keys that aren't option names are ignored, so several
-programs can share one file. <code>--help-json-schema</code> reports the declaration as
+programs can share one file. To catch misspelled keys, mark the prefixes that are
+the program's own as strict with <code>cli.setConfigStrict('send:')</code> (opt-in): an
+unknown key under them is then an error naming the file and line. Keep prefixes
+that several programs read permissive. <code>--help-json-schema</code> reports the declaration as
 <code>config</code> (<code>{&quot;option&quot;: &quot;config&quot;, &quot;prefixes&quot;: [&quot;send:&quot;]}</code>, or <code>null</code>), which is
 how <code>clyops-doc</code> writes a FILES section.</p>
 <p>CLI paths resolve against the working directory; config paths resolve against
 the config file containing the value; default/environment paths resolve against
 the CLI root. Paths are normalized after precedence. <code>-</code> denotes stdin where the
 application supports it. Path validation does not itself open/read files for the
-application. See <a href="https://github.com/wankdanker/clyops/blob/51e8039e1c470268f0085c42c28dbb11d7ab1025/spec/SPEC.md#6-paths">spec section 6</a>.</p>
+application. See <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/spec/SPEC.md#6-paths">spec section 6</a>.</p>
 <h2 id="nested-commands-and-constraints">Nested commands and constraints</h2>
 <pre><code class="language-javascript">const db = cli.command('db', 'Database tasks');
 const migrate = db.command('migrate', 'Apply migrations');

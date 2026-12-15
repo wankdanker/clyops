@@ -80,8 +80,16 @@ Prints the CLYOPS_FDS value passing these roles on to a program this one starts 
 <p>Usage: clyops_one_of &lt;long...&gt;. Require at least one listed option.</p>
 <h2 id="clyops_config"><code>clyops_config</code></h2>
 <p>Usage: clyops_config <option-long-name> &lt;prefix[,prefix...]&gt;</p>
+<h2 id="clyops_config_strict"><code>clyops_config_strict</code></h2>
+<p>Usage: clyops_config_strict &lt;prefix[,prefix...]&gt;
+Marks config prefixes (each one of clyops_config's) as the program's own: a key
+under them that isn't an option is an error (spec section 4).</p>
 <h2 id="clyops_require_command"><code>clyops_require_command</code></h2>
 <p>Usage: clyops_require_command <command> <description> [install-hint]</p>
+<h2 id="clyops_option_env"><code>clyops_option_env</code></h2>
+<p>Usage: clyops_option_env <long> <NAME>
+Read the option from the environment variable NAME instead of its VAR; an
+empty NAME makes it read none (spec section 1.3).</p>
 <h2 id="clyops_path_search"><code>clyops_path_search</code></h2>
 <p>Usage: clyops_path_search <long> &lt;dir[:dir...]&gt;   (dirs relative to the root)</p>
 <h2 id="clyops_complete"><code>clyops_complete</code></h2>
@@ -114,6 +122,24 @@ prints errors and exits on failure, otherwise assigns the variables.</p>
 <p>Usage: clyops_is_set <long>. Return zero if the option came from CLI, else one.</p>
 <h2 id="clyops_is_explicitly_set"><code>clyops_is_explicitly_set</code></h2>
 <p>Usage: clyops_is_explicitly_set <long>. Return zero for CLI/config/env, else one.</p>
+<h2 id="clyops_config_resolve"><code>clyops_config_resolve</code></h2>
+<p>Usage: clyops_config_resolve FILE [PREFIX...] [--schema FILE | --tool PROGRAM] [--json]
+Print the effective values of a config file stack.</p>
+<h2 id="clyops_config_check"><code>clyops_config_check</code></h2>
+<p>Usage: clyops_config_check FILE PREFIX... (--schema FILE | --tool PROGRAM) [--strict PREFIX]... [--json]
+Report unknown keys, invalid values and overridden lines; returns 1 on an error finding.</p>
+<h2 id="clyops_config_set"><code>clyops_config_set</code></h2>
+<p>Usage: clyops_config_set FILE PREFIX:KEY=VALUE [--in TOP]
+Make FILE hold the line, replacing the last one for that prefix and key or appending it.</p>
+<h2 id="clyops_config_unset"><code>clyops_config_unset</code></h2>
+<p>Usage: clyops_config_unset FILE PREFIX:KEY [--in TOP]
+Remove every line for the prefix and key from FILE.</p>
+<h2 id="clyops_config_argv"><code>clyops_config_argv</code></h2>
+<p>Usage: clyops_config_argv WORDS ENV FILE PREFIX... (--schema FILE | --tool PROGRAM)
+Fill the arrays named WORDS with the program's command-line words from its
+config and ENV with NAME=VALUE entries for its secret options, so that
+env &quot;${ENV[@]}&quot; program &quot;${WORDS[@]}&quot;
+runs it as its config says. Returns 1, leaving both arrays empty, on an error.</p>
 <h2 id="clyops_values_json"><code>clyops_values_json</code></h2>
 <p>Resolved values as JSON (spec section 10).</p>
 <h2 id="clyops_usage"><code>clyops_usage</code></h2>
