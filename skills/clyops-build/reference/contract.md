@@ -155,7 +155,8 @@ network calls or output. The dispatcher, API, MCP server and clyops-each probe t
 
 Register an option (usually `optional`, rule `path`) and `config(option,
 "prefix:,other:")`. Lines are `prefix:key=value`; `#` comments; `@include PATH`
-(relative to the including file, depth 10, cycles are errors). Keys are long
+(relative to the including file, depth 10, cycles are errors; later lines
+override earlier ones); `@include? PATH` skips a missing file. Keys are long
 names (leading `--` stripped); unknown keys are ignored so several programs can
 share one file. Path `disabled` or empty skips loading; a missing file is an
 error.

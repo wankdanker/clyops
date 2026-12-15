@@ -1190,13 +1190,17 @@ class Cli:
             trimmed = line.strip()
             if not trimmed or trimmed.startswith("#"):
                 continue
-            include = re.match(r"\s*@include\s+(.+)$", line)
+            include = re.match(r"\s*@include(\?)?\s+(.+)$", line)
             if include:
-                target = include.group(1).strip()
+                target = include.group(2).strip()
                 quoted = re.fullmatch(r"(['\"])(.*)\1", target)
                 if quoted:
                     target = quoted.group(2)
-                self._read_config(os.path.normpath(os.path.join(directory, target)), depth + 1, stack)
+                target = os.path.normpath(os.path.join(directory, target))
+                # `@include?` skips a file that isn't there.
+                if include.group(1) and not os.path.isfile(target):
+                    continue
+                self._read_config(target, depth + 1, stack)
                 continue
             if self._config_prefixes:
                 prefix = next((p for p in self._config_prefixes if line.startswith(p)), None)

@@ -1878,7 +1878,7 @@ impl Cli {
         }
         let dir = dirname(path);
         let text = std::fs::read_to_string(path).map_err(|_| format!("Config file not found: {path}"))?;
-        let include = re(r"^\s*@include\s+(.+)$");
+        let include = re(r"^\s*@include(\?)?\s+(.+)$");
         for line in text.split('\n') {
             let line = line.strip_suffix('\r').unwrap_or(line);
             let trimmed = line.trim();
@@ -1886,13 +1886,18 @@ impl Cli {
                 continue;
             }
             if let Some(cap) = include.captures(line) {
-                let mut target = cap[1].trim();
+                let mut target = cap[2].trim();
                 for q in ['"', '\''] {
                     if target.len() >= 2 && target.starts_with(q) && target.ends_with(q) {
                         target = &target[1..target.len() - 1];
                     }
                 }
-                self.read_config(&join_norm(&dir, target), depth + 1, stack)?;
+                let target = join_norm(&dir, target);
+                // `@include?` skips a file that isn't there.
+                if cap.get(1).is_some() && !Path::new(&target).is_file() {
+                    continue;
+                }
+                self.read_config(&target, depth + 1, stack)?;
                 continue;
             }
             let body = if self.config_prefixes.is_empty() {

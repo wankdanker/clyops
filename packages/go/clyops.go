@@ -103,7 +103,7 @@ var (
 	reScheme     = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]+:`)
 	reDotRel     = regexp.MustCompile(`^\.\.?(/|$)`)
 	reNewline    = regexp.MustCompile(`\r?\n`)
-	reInclude    = regexp.MustCompile(`^\s*@include\s+(.+)$`)
+	reInclude    = regexp.MustCompile(`^\s*@include(\?)?\s+(.+)$`)
 	reNonIdent   = regexp.MustCompile(`[^A-Za-z0-9_]`)
 )
 
@@ -1683,11 +1683,18 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 			continue
 		}
 		if m := reInclude.FindStringSubmatch(line); m != nil {
-			target := strings.TrimSpace(m[1])
+			target := strings.TrimSpace(m[2])
 			if len(target) >= 2 && (target[0] == '"' || target[0] == '\'') && target[len(target)-1] == target[0] {
 				target = target[1 : len(target)-1]
 			}
-			c.readConfig(filepath.Join(dir, target), depth+1, stack)
+			target = filepath.Join(dir, target)
+			// `@include?` skips a file that isn't there.
+			if m[1] != "" {
+				if st, err := os.Stat(target); err != nil || !st.Mode().IsRegular() {
+					continue
+				}
+			}
+			c.readConfig(target, depth+1, stack)
 			continue
 		}
 		body := line

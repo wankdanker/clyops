@@ -5,6 +5,12 @@ section here.
 
 ## [Unreleased]
 
+### Added
+
+- `@include? PATH` in config files: an optional include that is skipped when the file doesn't
+  exist, in every language (spec section 4). Includes inside it, cycles, the depth limit and
+  invalid values are still errors.
+
 ### Changed
 
 - Conformance cases now cover config `@include` (spec section 4): override order across nested

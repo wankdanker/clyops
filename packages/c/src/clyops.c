@@ -1175,15 +1175,19 @@ static int read_config(clyops_t* cli, const char* path, int depth, svec* stack) 
         const char* t = line;
         while (isspace((unsigned char)*t)) t++;
         if (!*t || *t == '#') continue;
-        if (starts(t, "@include") && isspace((unsigned char)t[8])) {
-            char* target = trim_dup(t + 8, strlen(t + 8));
+        /* `@include?` skips a file that isn't there. */
+        int optional = starts(t, "@include?");
+        if (starts(t, "@include") && isspace((unsigned char)t[8 + optional])) {
+            const char* rest = t + 8 + optional;
+            char* target = trim_dup(rest, strlen(rest));
             size_t tl = strlen(target);
             if (tl >= 2 && (target[0] == '"' || target[0] == '\'') && target[tl - 1] == target[0]) {
                 memmove(target, target + 1, tl - 2);
                 target[tl - 2] = 0;
             }
             char* full = join_norm(dir, target);
-            ok = read_config(cli, full, depth + 1, stack);
+            struct stat fst;
+            if (!optional || (stat(full, &fst) == 0 && S_ISREG(fst.st_mode))) ok = read_config(cli, full, depth + 1, stack);
             free(full);
             free(target);
             continue;

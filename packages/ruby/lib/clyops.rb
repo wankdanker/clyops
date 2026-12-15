@@ -1614,11 +1614,15 @@ module Clyops
         trimmed = line.strip
         next if trimmed.empty? || trimmed.start_with?("#")
 
-        if (m = line.match(/\A\s*@include\s+(.+)\z/))
-          target = m[1].strip
+        if (m = line.match(/\A\s*@include(\?)?\s+(.+)\z/))
+          target = m[2].strip
           quoted = target.match(/\A(['"])(.*)\1\z/)
           target = quoted[2] if quoted
-          read_config(Clyops.normpath(dir, target), depth + 1, stack)
+          target = Clyops.normpath(dir, target)
+          # `@include?` skips a file that isn't there.
+          next if m[1] && !File.file?(target)
+
+          read_config(target, depth + 1, stack)
           next
         end
         body = line

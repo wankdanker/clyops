@@ -1218,10 +1218,11 @@ var Cli = class _Cli {
     for (const line of fs.readFileSync(file, "utf8").split("\n").map((l) => l.replace(/\r$/, ""))) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
-      const include = /^\s*@include\s+(.+)$/.exec(line);
+      const include = /^\s*@include(\?)?\s+(.+)$/.exec(line);
       if (include) {
-        const target = include[1].trim().replace(/^(['"])(.*)\1$/, "$2");
-        const err = this.readConfig(path.resolve(dir, target), depth + 1, stack);
+        const target = path.resolve(dir, include[2].trim().replace(/^(['"])(.*)\1$/, "$2"));
+        if (include[1] && statKind(target) !== "file") continue;
+        const err = this.readConfig(target, depth + 1, stack);
         if (err) return err;
         continue;
       }

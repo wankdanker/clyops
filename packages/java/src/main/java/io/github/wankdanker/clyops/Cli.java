@@ -76,7 +76,7 @@ public class Cli {
     private static final Pattern DATE = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
     private static final Pattern SCHEME = Pattern.compile("^[A-Za-z][A-Za-z0-9+.-]+:");
     private static final Pattern DOT_RELATIVE = Pattern.compile("^\\.\\.?(/|$)");
-    private static final Pattern INCLUDE = Pattern.compile("\\s*@include\\s+(.+)");
+    private static final Pattern INCLUDE = Pattern.compile("\\s*@include(\\?)?\\s+(.+)");
 
     static Boolean boolWord(String value) {
         return switch (value.toLowerCase()) {
@@ -1296,11 +1296,14 @@ public class Cli {
             if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
             Matcher include = INCLUDE.matcher(line);
             if (include.matches()) {
-                String target = include.group(1).strip();
+                String target = include.group(2).strip();
                 if (target.length() >= 2 && (target.charAt(0) == '"' || target.charAt(0) == '\'') && target.charAt(target.length() - 1) == target.charAt(0)) {
                     target = target.substring(1, target.length() - 1);
                 }
-                readConfig(normpath(dir, target), depth + 1, stack);
+                target = normpath(dir, target);
+                // `@include?` skips a file that isn't there.
+                if (include.group(1) != null && !Files.isRegularFile(Paths.get(target))) continue;
+                readConfig(target, depth + 1, stack);
                 continue;
             }
             String body = line;

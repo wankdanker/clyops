@@ -793,7 +793,7 @@ _clyops_scan() {
 }
 
 _clyops_read_config() { # file depth
-    local file="$1" depth="$2" dir line trimmed body prefix key value target
+    local file="$1" depth="$2" dir line trimmed body prefix key value target optional
     if (( depth > 10 )); then _CLYOPS_ERROR="Config include depth exceeded (10) while processing: $file"; return 1; fi
     [[ -f "$file" ]] || { _CLYOPS_ERROR="Config file not found: $file"; return 1; }
     [[ -v "_CLYOPS_CFG_STACK[$file]" ]] && { _CLYOPS_ERROR="Circular config include detected: $file"; return 1; }
@@ -803,11 +803,14 @@ _clyops_read_config() { # file depth
         line="${line%$'\r'}"
         trimmed="${line#"${line%%[![:space:]]*}"}"
         [[ -z "$trimmed" || "$trimmed" == \#* ]] && continue
-        if [[ "$line" =~ ^[[:space:]]*@include[[:space:]]+(.+)$ ]]; then
-            target="${BASH_REMATCH[1]}"
+        if [[ "$line" =~ ^[[:space:]]*@include(\?)?[[:space:]]+(.+)$ ]]; then
+            optional="${BASH_REMATCH[1]}"
+            target="${BASH_REMATCH[2]}"
             target="${target%"${target##*[![:space:]]}"}"
             if [[ "$target" =~ ^\"(.*)\"$ || "$target" =~ ^\'(.*)\'$ ]]; then target="${BASH_REMATCH[1]}"; fi
             _clyops_abspath "$target" "$dir"
+            # `@include?` skips a file that isn't there.
+            [[ -n "$optional" && ! -f "$_r" ]] && continue
             _clyops_read_config "$_r" $((depth + 1)) || return 1
             continue
         fi
