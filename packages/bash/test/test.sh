@@ -221,8 +221,8 @@ check "config: argv failure returns 1 and empties the arrays" "rc=1 0 0" "$(CLYO
 check "config: the other wrappers pass their arguments through" "called: set f a:x=1|called: resolve f a: --json" "$(CLYOPS_CONFIG_BIN="$stub/tool" run '
     clyops_config_set f a:x=1; clyops_config_resolve f a: --json' | paste -sd'|' -)"
 
-check "config: a missing tool is an error" "rc=1 clyops-config not found: install it or set CLYOPS_CONFIG_BIN" "$(CLYOPS_CONFIG_BIN="$stub/none" run '
-    rc=0; clyops_config_resolve f || rc=$?; echo "rc=$rc"' | sed 's/.*\] //' | tac | paste -sd' ' -)"
+check "config: a missing tool is an error" "clyops-config not found: install it or set CLYOPS_CONFIG_BIN|rc=1" "$(CLYOPS_CONFIG_BIN="$stub/none" run '
+    rc=0; clyops_config_resolve f 2>&1 || rc=$?; echo "rc=$rc"' | sed 's/.*\] //' | paste -sd'|' -)"
 
 real="$here/../../../apps/config/target/debug/clyops-config"
 if [[ -x "$real" ]]; then
