@@ -597,6 +597,15 @@ class _Option:
     search_dirs: List[str] = field(default_factory=list)
     secret: bool = False
     completer: Optional[_CompleterDef] = None
+    env_name: Optional[str] = None  # set_option_env's name; "" for none, None for var
+
+    @property
+    def env(self) -> Optional[str]:
+        """The environment variable the option reads (spec section 3, step 7), or None."""
+        if self.kind == "array" or self.long == "help":
+            return None
+        name = self.var if self.env_name is None else self.env_name
+        return name or None
 
     @property
     def label(self) -> str:
@@ -908,6 +917,15 @@ class Cli:
             opt.rule = "path"
         return self
 
+    def set_option_env(self, long: str, name: str) -> "Cli":
+        """Read the option `long` of this level from the environment variable `name` instead of
+        its variable name; "" makes it read none (spec section 1.3)."""
+        opt = self._by_long.get(long)
+        if opt is None:
+            raise ValueError(f"Unknown option --{long} for optionEnv")
+        opt.env_name = name
+        return self
+
     def complete(self, name: str, fn: Completer, paged: bool = False) -> "Cli":
         """List the values of the value option or argument `name` of this level (spec section
         9.2), for shell completion and --complete-values. `fn` gets a CompleteRequest (the words
@@ -1172,8 +1190,8 @@ class Cli:
             return
         path, source = self._raw.get(opt.long), "cli"
         assert not isinstance(path, list)
-        if path is None and self.env.get(opt.var):
-            path, source = self.env[opt.var], "env"
+        if path is None and opt.env and self.env.get(opt.env):
+            path, source = self.env[opt.env], "env"
         if path is None and opt.default:
             path, source = opt.default, "default"
         if not path or path == "disabled":
@@ -1263,12 +1281,12 @@ class Cli:
         for opt in options:
             if opt.long in self._sources:
                 continue
-            env_value = None if opt.kind == "array" else self.env.get(opt.var)
+            env_value = None if opt.env is None else self.env.get(opt.env)
             if env_value:
                 if opt.kind == "flag":
                     b = _bool_word(env_value)
                     if b is None:
-                        raise _ParseError(f"Environment variable {opt.var} must be a boolean, got '{env_value}'")
+                        raise _ParseError(f"Environment variable {opt.env} must be a boolean, got '{env_value}'")
                     env_value = "true" if b else "false"
                 self._raw[opt.long] = env_value
                 self._sources[opt.long] = "env"
@@ -1530,7 +1548,7 @@ class Cli:
             } for a in self._args],
             "options": [{
                 "name": o.long, "shortName": o.short, "variableName": o.var,
-                "env": None if o.kind == "array" or o.long == "help" else o.var, "description": o.description,
+                "env": o.env, "description": o.description,
                 "default": "false" if o.kind == "flag" else o.default, "group": o.group, "type": type_of(o),
                 "isFlag": o.kind == "flag", "isArray": o.kind == "array", "required": o.required,
                 "validation": o.rule, "choices": o.rule[7:].split(",") if o.rule.startswith("choice:") else [],

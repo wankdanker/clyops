@@ -34,7 +34,7 @@ cli.argVariadic(NAME, description, rule);
 ```
 
 Metadata: `setDescription`, `setEpilog`, `setConfig(option, prefixes)`, `setConfigStrict(prefixes)`,
-`setPathSearch(long, dirs)`,
+`setOptionEnv(long, name)`, `setPathSearch(long, dirs)`,
 `complete(name, req -> List.of(...))` (completion values, §9.2; a
 `Completer` gets a `CompleteRequest(words, prefix, limit, offset)` and may throw, which keeps the
 rule's completion; the library filters by prefix and pages),

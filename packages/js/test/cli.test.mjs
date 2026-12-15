@@ -76,6 +76,7 @@ test('wrapText keeps paragraphs and long words', () => {
 test('registration errors for effects, constraints and commands', () => {
   assert.throws(() => new Cli({ name: 't' }).setEffects('sideways'), /Unknown effect 'sideways'/);
   assert.throws(() => new Cli({ name: 't' }).opt('A', 'a', '', 'flag', 'A').exclusive('a', 'b'), /Unknown option --b in constraint/);
+  assert.throws(() => new Cli({ name: 't' }).opt('A', 'a', '', 'flag', 'A').setOptionEnv('b', ''), /Unknown option --b for optionEnv/);
   assert.throws(() => new Cli({ name: 't' }).arg('x', 'X').command('c', 'C'), /Cannot mix commands and positional arguments/);
   assert.throws(() => { const c = new Cli({ name: 't' }); c.command('c', 'C'); c.arg('x', 'X'); }, /Cannot mix/);
 });

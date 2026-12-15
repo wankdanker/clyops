@@ -104,6 +104,18 @@ check "commands and positional arguments do not mix" "Cannot mix commands and po
 check "a strict config prefix must be a config prefix" "Strict config prefix 'x:' is not a config prefix" "$(run '
     clyops_opt C config c optional "C"; clyops_config config "a:"; clyops_config_strict x:' | sed 's/.*\] //')"
 
+check "optionEnv names an option" "Unknown option --b for optionEnv" "$(run '
+    clyops_opt A a "" flag "A"; clyops_option_env b ""' | sed 's/.*\] //')"
+
+check "optionEnv: a command's option reads the named variable" "7|" "$(LIMIT=9 OTHER=7 NOTE=x run '
+    clyops_command go "Go"
+    clyops_opt LIMIT limit "" optional "Limit"
+    clyops_opt NOTE note "" optional "Note"
+    clyops_option_env limit OTHER
+    clyops_option_env note ""
+    clyops_run go
+    echo "$LIMIT|$NOTE"')"
+
 check "role registration errors" "Invalid role name '7up'|Invalid role name 'a:b'|Unknown role direction 'both'|Duplicate role 'log'" "$(
     for reg in 'clyops_role 7up out X' 'clyops_role a:b out X' 'clyops_role log both X' \
         'clyops_role log out X; clyops_role log in Y'; do

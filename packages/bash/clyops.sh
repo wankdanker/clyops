@@ -37,6 +37,7 @@ _CLYOPS_OPTS=()                 # long names in registration order
 declare -A _CLYOPS_VAR=() _CLYOPS_SHORT=() _CLYOPS_BYSHORT=() _CLYOPS_KIND=() _CLYOPS_DEFAULT=()
 declare -A _CLYOPS_REQUIRED=() _CLYOPS_DESC=() _CLYOPS_GROUP=() _CLYOPS_RULE=() _CLYOPS_SEARCH=()
 declare -A _CLYOPS_ENV=()       # environment value captured at registration (non-empty only)
+declare -A _CLYOPS_ENVNAME=()   # long -> variable set by clyops_option_env ("" for none)
 declare -A _CLYOPS_INDEX=()     # long -> registration index (names the per-option list array)
 
 _CLYOPS_ARGS=() _CLYOPS_ARG_DESC=() _CLYOPS_ARG_DEFAULT=() _CLYOPS_ARG_RULE=()
@@ -336,6 +337,20 @@ clyops_require_command() {
     _CLYOPS_CMDS+=("$1"); _CLYOPS_CMD_DESC+=("$2"); _CLYOPS_CMD_HINT+=("${3:-}"); _CLYOPS_CMD_OWNER+=("$_CLYOPS_SEL")
 }
 
+# Usage: clyops_option_env <long> <NAME>
+# Read the option from the environment variable NAME instead of its VAR; an
+# empty NAME makes it read none (spec section 1.3).
+clyops_option_env() {
+    _clyops_record clyops_option_env "$@" && return 0
+    [[ -v "_CLYOPS_KIND[$1]" ]] || _clyops_fatal "Unknown option --$1 for optionEnv"
+    _CLYOPS_ENVNAME[$1]="${2:-}"
+    unset "_CLYOPS_ENV[$1]"
+    # Read now, like the variable itself: once parsed, a variable named like an option holds its value.
+    if [[ "${_CLYOPS_KIND[$1]}" != array && "${2:-}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && -n "${!2:-}" ]]; then
+        _CLYOPS_ENV[$1]="${!2}"
+    fi
+}
+
 # Usage: clyops_path_search <long> <dir[:dir...]>   (dirs relative to the root)
 clyops_path_search() {
     _clyops_record clyops_path_search "$@" && return 0
@@ -401,7 +416,15 @@ _clyops_add_opt() { # var long short kind default required desc group rule
     _CLYOPS_GROUP[$_c_long]="${8:-Options}"; _CLYOPS_RULE[$_c_long]="$_c_rule"; _CLYOPS_SEARCH[$_c_long]=""
     # The environment is read when the option is registered: once parsed, the
     # variable holds the option's value instead.
+    unset "_CLYOPS_ENV[$_c_long]" "_CLYOPS_ENVNAME[$_c_long]"
     if [[ "$4" != array && -n "${!_c_var:-}" ]]; then _CLYOPS_ENV[$_c_long]="${!_c_var}"; fi
+}
+
+# The environment variable an option reads (spec section 3, step 7) into _r; empty for none.
+_clyops_env_name() {
+    _r=""
+    [[ "${_CLYOPS_KIND[$1]}" == array || "$1" == help ]] && return 0
+    if [[ -v "_CLYOPS_ENVNAME[$1]" ]]; then _r="${_CLYOPS_ENVNAME[$1]}"; else _r="${_CLYOPS_VAR[$1]}"; fi
 }
 
 # Usage: clyops_opt <VAR> <long> <short> <default|flag|optional|""> <description> [group] [rule]
@@ -913,7 +936,7 @@ _clyops_resolve_values() {
         if [[ -v "_CLYOPS_ENV[$long]" ]]; then
             value="${_CLYOPS_ENV[$long]}"
             if [[ "${_CLYOPS_KIND[$long]}" == flag ]]; then
-                _clyops_bool_word "$value" || { _CLYOPS_ERROR="Environment variable ${_CLYOPS_VAR[$long]} must be a boolean, got '$value'"; return 1; }
+                _clyops_bool_word "$value" || { _clyops_env_name "$long"; _CLYOPS_ERROR="Environment variable $_r must be a boolean, got '$value'"; return 1; }
                 value="$_r"
             fi
             _CLYOPS_RAW[$long]="$value"; _CLYOPS_HAS[$long]=1; _CLYOPS_SRC[$long]="env"
@@ -1557,7 +1580,8 @@ _clyops_schema_node() {
         _clyops_json_str "$long"; printf '      "name": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_SHORT[$long]}"; printf '      "shortName": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_VAR[$long]}"; printf '      "variableName": %s,\n' "$_r"
-        if [[ "${_CLYOPS_KIND[$long]}" == array || "$long" == help ]]; then _r=null; else _clyops_json_str "${_CLYOPS_VAR[$long]}"; fi
+        _clyops_env_name "$long"
+        if [[ -z "$_r" ]]; then _r=null; else _clyops_json_str "$_r"; fi
         printf '      "env": %s,\n' "$_r"
         _clyops_json_str "${_CLYOPS_DESC[$long]}"; printf '      "description": %s,\n' "$_r"
         if [[ "${_CLYOPS_KIND[$long]}" == flag ]]; then _r='"false"'; else _clyops_json_str "${_CLYOPS_DEFAULT[$long]}"; fi

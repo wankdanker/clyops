@@ -24,7 +24,7 @@ cli.argVariadic(NAME, description, rule);
 ```
 
 Trailing `group` and `rule` are optional. Metadata: `setDescription`,
-`setEpilog`, `setConfig(option, prefixes)`, `setConfigStrict(prefixes)`, `setPathSearch(long, dirs)`,
+`setEpilog`, `setConfig(option, prefixes)`, `setConfigStrict(prefixes)`, `setOptionEnv(long, name)`, `setPathSearch(long, dirs)`,
 `complete(name, ({ words, prefix, limit, offset }) => string[], { paged })` (values on demand, §9.2),
 `requireCommand(cmd, description, hint)`, `setEffects(...effects)`,
 `setStdin(description, contentType)`, `setStdout(description, contentType)`,

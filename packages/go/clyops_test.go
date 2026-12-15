@@ -166,6 +166,7 @@ func mustPanic(t *testing.T, want string, fn func()) {
 func TestNewRegistrationErrors(t *testing.T) {
 	mustPanic(t, "unknown effect 'sideways'", func() { New().SetEffects("sideways") })
 	mustPanic(t, "unknown option --b in constraint", func() { New().Opt("A", "a", "", "flag", "A").Exclusive("a", "b") })
+	mustPanic(t, "unknown option --b for optionEnv", func() { New().Opt("A", "a", "", "flag", "A").SetOptionEnv("b", "") })
 	mustPanic(t, "cannot mix commands and positional arguments", func() { New().Arg("x", "X", "").Command("c", "C") })
 }
 

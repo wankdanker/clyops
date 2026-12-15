@@ -102,6 +102,8 @@ class CliTest {
             assertThrows(IllegalArgumentException.class, () -> new Cli("t").setEffects("sideways")).getMessage());
         assertEquals("Unknown option --b in constraint",
             assertThrows(IllegalArgumentException.class, () -> new Cli("t").opt("A", "a", "", "flag", "A").exclusive("a", "b")).getMessage());
+        assertEquals("Unknown option --b for optionEnv",
+            assertThrows(IllegalArgumentException.class, () -> new Cli("t").opt("A", "a", "", "flag", "A").setOptionEnv("b", "")).getMessage());
         assertEquals("Cannot mix commands and positional arguments",
             assertThrows(IllegalArgumentException.class, () -> new Cli("t").arg("x", "X", "").command("c", "C")).getMessage());
     }

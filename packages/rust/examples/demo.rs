@@ -76,6 +76,9 @@ fn main() {
     cli.config("config", "demo:,shared:,own:");
     cli.config_strict("own:");
     cli.path_search("config", "conf");
+    cli.option_env("level", "DEMO_LEVEL");
+    cli.option_env("quiet", "DEMO_QUIET");
+    cli.option_env("notes", "");
     cli.complete("host", hosts);
     cli.complete_paged("rest", paged_hosts);
     cli.exclusive(&["endpoint", "addr"]);

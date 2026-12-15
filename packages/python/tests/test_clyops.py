@@ -81,6 +81,8 @@ class CliTest(unittest.TestCase):
             Cli(name="t").set_effects("sideways")
         with self.assertRaisesRegex(ValueError, "Unknown option --b in constraint"):
             Cli(name="t").opt("A", "a", "", "flag", "A").exclusive("a", "b")
+        with self.assertRaisesRegex(ValueError, "Unknown option --b for optionEnv"):
+            Cli(name="t").opt("A", "a", "", "flag", "A").set_option_env("b", "")
         with self.assertRaisesRegex(ValueError, "Cannot mix commands and positional arguments"):
             Cli(name="t").arg("x", "X").command("c", "C")
 

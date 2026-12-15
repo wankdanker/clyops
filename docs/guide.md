@@ -20,7 +20,7 @@ cli.argVariadic('EXTRA', 'Additional input files', 'file:exists');
 
 | Parameter | Meaning |
 | --- | --- |
-| variable | Key in resolved values and the environment variable the option reads, e.g. `PORT` (array options read none) |
+| variable | Key in resolved values and the environment variable the option reads, e.g. `PORT` (array options read none; `optionEnv` names another or none) |
 | long | Long option without `--`, e.g. `port` |
 | short | Single-character alias without `-`; empty means no alias |
 | default | Literal default, `flag`, `optional`, or empty for a required option |
@@ -44,7 +44,10 @@ designated metadata fields. See each native reference before translating a recip
 
 ## Values, precedence and flags
 
-Precedence is **command line → config → environment → default**. Integer, float,
+Precedence is **command line → config → environment → default**. An option reads
+the environment variable named like its variable; `optionEnv('port', 'APP_PORT')`
+(spelled per language, like `pathSearch`) makes it read another, and
+`optionEnv('notes', '')` none, which the schema shows as `env: null`. Integer, float,
 boolean and flag rules produce native typed values; arrays contain typed elements.
 Unset optional values are null/nil/None or the language's documented empty value.
 

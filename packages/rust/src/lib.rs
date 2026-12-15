@@ -1006,9 +1006,19 @@ struct Opt {
     search_dirs: Vec<String>,
     secret: bool,
     completer: Option<Completer>,
+    /// The name `option_env` set: `""` for none, `None` for `var`.
+    env_name: Option<String>,
 }
 
 impl Opt {
+    /// The environment variable the option reads (spec section 3, step 7), if any.
+    fn env(&self) -> Option<&str> {
+        if self.kind == Kind::Array || self.long == "help" {
+            return None;
+        }
+        Some(self.env_name.as_deref().unwrap_or(&self.var)).filter(|n| !n.is_empty())
+    }
+
     fn label(&self) -> String {
         let head =
             if self.short.is_empty() { format!("    --{}", self.long) } else { format!("-{}, --{}", self.short, self.long) };
@@ -1477,6 +1487,15 @@ impl Cli {
         self
     }
 
+    /// Read the option `long` of this level from the environment variable `name` instead of its
+    /// variable name; `""` makes it read none (spec section 1.3). Panics for an unknown option.
+    pub fn option_env(&mut self, long: &str, name: &str) -> &mut Self {
+        let opt =
+            self.options.iter_mut().find(|o| o.long == long).unwrap_or_else(|| panic!("Unknown option --{long} for optionEnv"));
+        opt.env_name = Some(name.to_string());
+        self
+    }
+
     /// List the values of the value option, array option or positional argument `name` of this
     /// level (options are looked up first; spec section 9.2), for shell completion and
     /// `--complete-values`. The function gets a [`CompleteRequest`] (the words typed after the
@@ -1615,6 +1634,7 @@ impl Cli {
             search_dirs: Vec::new(),
             secret: false,
             completer: None,
+            env_name: None,
         });
         let index = self.options.len() - 1;
         OptRef { cli: self, index }
@@ -1855,7 +1875,7 @@ impl Cli {
         let Some(opt) = self.chain_find(&self.config_option.clone()) else { return Ok(()) };
         let (path, source) = match self.raw.get(&opt.long) {
             Some(Raw::One(v)) => (v.clone(), "cli"),
-            _ => match self.env.get(&opt.var).filter(|v| !v.is_empty()) {
+            _ => match opt.env().and_then(|n| self.env.get(n)).filter(|v| !v.is_empty()) {
                 Some(v) => (v.clone(), "env"),
                 None => (opt.default.clone(), "default"),
             },
@@ -1968,10 +1988,12 @@ impl Cli {
             if self.sources.contains_key(&opt.long) {
                 continue;
             }
-            let env_value = if opt.kind == Kind::Array { None } else { self.env.get(&opt.var).filter(|v| !v.is_empty()) };
+            let env_value = opt.env().and_then(|n| self.env.get(n)).filter(|v| !v.is_empty());
             if let Some(v) = env_value {
                 let v = if opt.kind == Kind::Flag {
-                    bool_word(v).ok_or(format!("Environment variable {} must be a boolean, got '{v}'", opt.var))?.to_string()
+                    bool_word(v)
+                        .ok_or(format!("Environment variable {} must be a boolean, got '{v}'", opt.env().unwrap_or_default()))?
+                        .to_string()
                 } else {
                     v.clone()
                 };
@@ -2416,7 +2438,7 @@ impl Cli {
                                 ("name", s(&o.long)),
                                 ("shortName", s(&o.short)),
                                 ("variableName", s(&o.var)),
-                                ("env", if o.kind == Kind::Array || o.long == "help" { Json::Null } else { s(&o.var) }),
+                                ("env", o.env().map_or(Json::Null, s)),
                                 ("description", s(&o.description)),
                                 ("default", s(if o.kind == Kind::Flag { "false" } else { &o.default })),
                                 ("group", s(&o.group)),

@@ -140,6 +140,15 @@ interface OptionDef {
   searchDirs: string[];
   secret: boolean;
   completer?: CompleterDef;
+  /** The environment variable set by setOptionEnv; '' for none, undefined for varName. */
+  envName?: string;
+}
+
+// The environment variable an option reads (spec section 3, step 7), or null for none.
+function optionEnvName(opt: OptionDef): string | null {
+  if (opt.kind === 'array' || opt.long === 'help') return null;
+  const name = opt.envName ?? opt.varName;
+  return name === '' ? null : name;
 }
 
 interface ArgDef {
@@ -907,6 +916,17 @@ export class Cli {
   }
 
   /**
+   * Read the option `long` of this level from the environment variable `name`
+   * instead of its variable name; `''` makes it read none (spec section 1.3).
+   */
+  setOptionEnv(long: string, name: string): this {
+    const opt = this.byLong.get(long);
+    if (!opt) throw new Error(`Unknown option --${long} for optionEnv`);
+    opt.envName = name;
+    return this;
+  }
+
+  /**
    * Register an option. `defaultValue` is a default, `'flag'` for a boolean
    * flag, `'optional'` for no default, or `''` to make the option required.
    */
@@ -1138,7 +1158,8 @@ export class Cli {
     if (!opt) return undefined;
     let file = this.raw.get(opt.long) as string | undefined;
     let source: Source = 'cli';
-    if (file === undefined && this.env[opt.varName]) { file = this.env[opt.varName] as string; source = 'env'; }
+    const envName = optionEnvName(opt);
+    if (file === undefined && envName && this.env[envName]) { file = this.env[envName] as string; source = 'env'; }
     if (file === undefined && opt.defaultValue) { file = opt.defaultValue; source = 'default'; }
     if (!file || file === 'disabled') return undefined;
 
@@ -1224,11 +1245,12 @@ export class Cli {
 
     for (const opt of options) {
       if (this.sources.has(opt.long)) continue;
-      const envValue = opt.kind === 'array' ? undefined : this.env[opt.varName];
+      const envName = optionEnvName(opt);
+      const envValue = envName === null ? undefined : this.env[envName];
       if (envValue) {
         if (opt.kind === 'flag') {
           const b = boolWord(envValue);
-          if (b === undefined) throw new Error(`Environment variable ${opt.varName} must be a boolean, got '${envValue}'`);
+          if (b === undefined) throw new Error(`Environment variable ${envName} must be a boolean, got '${envValue}'`);
           this.raw.set(opt.long, String(b));
         } else this.raw.set(opt.long, envValue);
         this.sources.set(opt.long, 'env');
@@ -1484,7 +1506,7 @@ export class Cli {
       })),
       options: this.options.map((o) => ({
         name: o.long, shortName: o.short, variableName: o.varName,
-        env: o.kind === 'array' || o.long === 'help' ? null : o.varName, description: o.description,
+        env: optionEnvName(o), description: o.description,
         default: o.kind === 'flag' ? 'false' : o.defaultValue, group: o.group, type: type(o),
         isFlag: o.kind === 'flag', isArray: o.kind === 'array', required: o.required, validation: o.validation,
         choices: o.validation.startsWith('choice:') ? o.validation.slice(7).split(',') : [],

@@ -70,6 +70,9 @@ cli.optArray('INCLUDE', 'include', 'I',           'Include directory',     'File
 cli.setConfig('config', 'demo:,shared:,own:');
 cli.setConfigStrict('own:');
 cli.setPathSearch('config', 'conf');
+cli.setOptionEnv('level', 'DEMO_LEVEL');
+cli.setOptionEnv('quiet', 'DEMO_QUIET');
+cli.setOptionEnv('notes', '');
 cli.complete('host', hosts);
 cli.complete('rest', pagedHosts, { paged: true });
 cli.exclusive('endpoint', 'addr');

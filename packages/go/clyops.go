@@ -738,6 +738,18 @@ type option struct {
 	searchDirs                       []string
 	secret                           bool
 	completer                        *completerDef
+	envName                          *string // SetOptionEnv's name; "" for none, nil for variable
+}
+
+// envVar is the environment variable the option reads (spec section 3, step 7), "" for none.
+func (o *option) envVar() string {
+	if o.kind == "array" || o.long == "help" {
+		return ""
+	}
+	if o.envName != nil {
+		return *o.envName
+	}
+	return o.variable
 }
 
 func (o *option) label() string {
@@ -1185,6 +1197,17 @@ func (c *Cli) RequireCommand(name, description, installHint string) *Cli {
 	return c
 }
 
+// SetOptionEnv reads the option long of this level from the environment variable
+// name instead of its variable name; "" makes it read none (spec section 1.3).
+func (c *Cli) SetOptionEnv(long, name string) *Cli {
+	opt := c.byLong[long]
+	if opt == nil {
+		panic("clyops: unknown option --" + long + " for optionEnv")
+	}
+	opt.envName = &name
+	return c
+}
+
 // SetPathSearch gives fallback directories (colon-separated, relative to Root)
 // for bare relative values of a path option.
 func (c *Cli) SetPathSearch(long, dirs string) *Cli {
@@ -1303,13 +1326,13 @@ func (c *Cli) Opt(variable, long, short, def, description string, groupAndRule .
 	if def == "flag" || def == "optional" {
 		value = ""
 	}
-	return c.add(&option{variable, long, short, kind, value, def == "", description, group, rule, nil, false, nil})
+	return c.add(&option{variable, long, short, kind, value, def == "", description, group, rule, nil, false, nil, nil})
 }
 
 // OptArray registers a repeatable option whose values accumulate into a list.
 func (c *Cli) OptArray(variable, long, short, description string, groupAndRule ...string) *Cli {
 	group, rule := groupRule(groupAndRule)
-	return c.add(&option{variable, long, short, "array", "", false, description, group, rule, nil, false, nil})
+	return c.add(&option{variable, long, short, "array", "", false, description, group, rule, nil, false, nil, nil})
 }
 
 // Arg registers a positional argument. An empty def makes it required.
@@ -1383,7 +1406,7 @@ func (c *Cli) ensureHelp() {
 		if c.byShort["h"] != nil {
 			short = ""
 		}
-		c.add(&option{"HELP", "help", short, "flag", "", false, "Show this help message and exit", "Global", "", nil, false, nil})
+		c.add(&option{"HELP", "help", short, "flag", "", false, "Show this help message and exit", "Global", "", nil, false, nil, nil})
 	}
 }
 
@@ -1646,8 +1669,8 @@ func (c *Cli) loadConfig() {
 	if v, ok := c.raw[opt.long]; ok {
 		path, set = v[0], true
 	}
-	if !set && c.Env[opt.variable] != "" {
-		path, source, set = c.Env[opt.variable], "env", true
+	if name := opt.envVar(); !set && name != "" && c.Env[name] != "" {
+		path, source, set = c.Env[name], "env", true
 	}
 	if !set && opt.def != "" {
 		path, source = opt.def, "default"
@@ -1765,15 +1788,15 @@ func (c *Cli) resolve() {
 			continue
 		}
 		envValue := ""
-		if opt.kind != "array" {
-			envValue = c.Env[opt.variable]
+		if name := opt.envVar(); name != "" {
+			envValue = c.Env[name]
 		}
 		switch {
 		case envValue != "":
 			if opt.kind == "flag" {
 				b, ok := boolWord(envValue)
 				if !ok {
-					panic(parseError(fmt.Sprintf("Environment variable %s must be a boolean, got '%s'", opt.variable, envValue)))
+					panic(parseError(fmt.Sprintf("Environment variable %s must be a boolean, got '%s'", opt.envVar(), envValue)))
 				}
 				envValue = strconv.FormatBool(b)
 			}
@@ -2356,8 +2379,8 @@ func (c *Cli) schemaBody() schemaBody {
 			choices = strings.Split(r[7:], ",")
 		}
 		var env *string
-		if o.kind != "array" && o.long != "help" {
-			env = &o.variable
+		if name := o.envVar(); name != "" {
+			env = &name
 		}
 		s.Options = append(s.Options, schemaOption{o.long, o.short, o.variable, env, o.description, def, o.group, typ,
 			o.kind == "flag", o.kind == "array", o.required, r, choices, ruleSchema(r, c.root(), "--"+o.long), o.secret, o.completer != nil})

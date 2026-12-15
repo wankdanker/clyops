@@ -194,6 +194,11 @@ var MAX_VALUES_SLOT = 1e9;
 var SHELL_COMPLETION_LIMIT = 1e3;
 var EFFECTS = ["read-only", "idempotent", "destructive", "network"];
 var ROLE_NAME = /^[A-Za-z][A-Za-z0-9_.-]*$/;
+function optionEnvName(opt) {
+  if (opt.kind === "array" || opt.long === "help") return null;
+  const name = opt.envName ?? opt.varName;
+  return name === "" ? null : name;
+}
 var COLORS = {
   info: "\x1B[1;37m",
   warning: "\x1B[0;33m",
@@ -938,6 +943,16 @@ var Cli = class _Cli {
     return this;
   }
   /**
+   * Read the option `long` of this level from the environment variable `name`
+   * instead of its variable name; `''` makes it read none (spec section 1.3).
+   */
+  setOptionEnv(long, name) {
+    const opt = this.byLong.get(long);
+    if (!opt) throw new Error(`Unknown option --${long} for optionEnv`);
+    opt.envName = name;
+    return this;
+  }
+  /**
    * Register an option. `defaultValue` is a default, `'flag'` for a boolean
    * flag, `'optional'` for no default, or `''` to make the option required.
    */
@@ -1202,8 +1217,9 @@ var Cli = class _Cli {
     if (!opt) return void 0;
     let file = this.raw.get(opt.long);
     let source = "cli";
-    if (file === void 0 && this.env[opt.varName]) {
-      file = this.env[opt.varName];
+    const envName = optionEnvName(opt);
+    if (file === void 0 && envName && this.env[envName]) {
+      file = this.env[envName];
       source = "env";
     }
     if (file === void 0 && opt.defaultValue) {
@@ -1290,11 +1306,12 @@ var Cli = class _Cli {
     }
     for (const opt of options) {
       if (this.sources.has(opt.long)) continue;
-      const envValue = opt.kind === "array" ? void 0 : this.env[opt.varName];
+      const envName = optionEnvName(opt);
+      const envValue = envName === null ? void 0 : this.env[envName];
       if (envValue) {
         if (opt.kind === "flag") {
           const b = boolWord(envValue);
-          if (b === void 0) throw new Error(`Environment variable ${opt.varName} must be a boolean, got '${envValue}'`);
+          if (b === void 0) throw new Error(`Environment variable ${envName} must be a boolean, got '${envValue}'`);
           this.raw.set(opt.long, String(b));
         } else this.raw.set(opt.long, envValue);
         this.sources.set(opt.long, "env");
@@ -1538,7 +1555,7 @@ var Cli = class _Cli {
         name: o.long,
         shortName: o.short,
         variableName: o.varName,
-        env: o.kind === "array" || o.long === "help" ? null : o.varName,
+        env: optionEnvName(o),
         description: o.description,
         default: o.kind === "flag" ? "false" : o.defaultValue,
         group: o.group,

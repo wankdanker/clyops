@@ -113,6 +113,9 @@ int main(int argc, char** argv) {
     clyops_config(cli, "config", "demo:,shared:,own:");
     clyops_config_strict(cli, "own:");
     clyops_path_search(cli, "config", "conf");
+    clyops_option_env(cli, "level", "DEMO_LEVEL");
+    clyops_option_env(cli, "quiet", "DEMO_QUIET");
+    clyops_option_env(cli, "notes", "");
     clyops_complete(cli, "host", hosts, NULL);
     clyops_complete_paged(cli, "rest", paged_hosts, NULL);
     clyops_exclusive(cli, "endpoint", "addr");

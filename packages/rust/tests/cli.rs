@@ -379,3 +379,11 @@ fn complete_values_follows_commands() {
     assert_eq!(cli.complete_values("target", "", 5, 0, &["db"]), Err("No completer for 'target'".to_string()));
     assert_eq!(cli.complete_values("url", "", 5, 0, &[]), Err("No completer for 'url'".to_string()));
 }
+
+#[test]
+#[should_panic(expected = "Unknown option --b for optionEnv")]
+fn option_env_on_unknown_option_panics() {
+    let mut cli = Cli::new();
+    cli.opt("A", "a", "", "flag", "A");
+    cli.option_env("b", "");
+}

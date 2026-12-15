@@ -192,6 +192,7 @@ enum { K_FLAG, K_VALUE, K_ARRAY };
 
 typedef struct {
     char *var, *long_name, *dflt, *desc, *group, *rule, *search_raw;
+    char* env_name; /* clyops_option_env's name: "" for none, NULL for var */
     char short_name;
     int kind, required, secret;
     svec search; /* absolute search dirs, computed per parse */
@@ -205,6 +206,13 @@ typedef struct {
     const char* src;
     const char* cfg_dir;
 } opt_t;
+
+/* The environment variable an option reads (spec section 3, step 7), or NULL for none. */
+static const char* opt_env(const opt_t* o) {
+    if (o->kind == K_ARRAY || strcmp(o->long_name, "help") == 0) return NULL;
+    const char* name = o->env_name ? o->env_name : o->var;
+    return *name ? name : NULL;
+}
 
 typedef struct {
     char *name, *desc, *dflt, *rule;
@@ -319,7 +327,7 @@ void clyops_free(clyops_t* cli) {
     reset_parse(cli);
     for (size_t i = 0; i < cli->nopts; i++) {
         opt_t* o = &cli->opts[i];
-        free(o->var); free(o->long_name); free(o->dflt); free(o->desc); free(o->group); free(o->rule); free(o->search_raw);
+        free(o->var); free(o->long_name); free(o->dflt); free(o->desc); free(o->group); free(o->rule); free(o->search_raw); free(o->env_name);
         sv_free(&o->search);
         sv_free(&o->list);
     }
@@ -602,6 +610,12 @@ clyops_t* clyops_command(clyops_t* cli, const char* name, const char* descriptio
 static clyops_t* find_kid(const clyops_t* cli, const char* word) {
     for (size_t i = 0; i < cli->nkids; i++) if (streq(cli->kids[i]->word, word)) return cli->kids[i];
     return NULL;
+}
+
+void clyops_option_env(clyops_t* cli, const char* long_name, const char* name) {
+    opt_t* o = find_opt(cli, long_name);
+    if (!o) clyops_die(2, "Unknown option --%s for optionEnv", long_name);
+    set_str(&o->env_name, name ? name : "");
 }
 
 void clyops_path_search(clyops_t* cli, const char* long_name, const char* dirs) {
@@ -1247,7 +1261,7 @@ static int load_config(clyops_t* cli) {
     if (!co) return 1;
     const char* path = NULL;
     const char* src = "cli";
-    const char* env = getenv(co->var);
+    const char* env = opt_env(co) ? getenv(opt_env(co)) : NULL;
     if (co->has) path = co->raw;
     else if (!empty(env)) { path = env; src = "env"; }
     else { path = co->dflt; src = "default"; }
@@ -1300,11 +1314,11 @@ static int resolve_values(clyops_t* cli) {
     for (size_t i = 0; i < cli->nchain; i++) {
         opt_t* o = cli->chain[i];
         if (o->src) continue;
-        const char* env = o->kind == K_ARRAY ? NULL : getenv(o->var);
+        const char* env = opt_env(o) ? getenv(opt_env(o)) : NULL;
         if (!empty(env)) {
             if (o->kind == K_FLAG) {
                 int b;
-                if (!bool_word(env, &b)) { set_error(cli, fmt("Environment variable %s must be a boolean, got '%s'", o->var, env)); return 0; }
+                if (!bool_word(env, &b)) { set_error(cli, fmt("Environment variable %s must be a boolean, got '%s'", opt_env(o), env)); return 0; }
                 env = b ? "true" : "false";
             }
             o->raw = xstrdup(env);
@@ -2111,8 +2125,8 @@ static void schema_node(sbuf* b, const clyops_t* cli, const char* root) {
         sb_put(b, ",\n      \"variableName\": ");
         json_str(b, o->var);
         sb_put(b, ",\n      \"env\": ");
-        if (o->kind == K_ARRAY || strcmp(o->long_name, "help") == 0) sb_put(b, "null");
-        else json_str(b, o->var);
+        if (!opt_env(o)) sb_put(b, "null");
+        else json_str(b, opt_env(o));
         sb_put(b, ",\n      \"description\": ");
         json_str(b, o->desc);
         sb_put(b, ",\n      \"default\": ");

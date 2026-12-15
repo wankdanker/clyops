@@ -1243,6 +1243,97 @@
     }
   },
   {
+    "name": "optionEnv: the option reads the variable it names",
+    "args": [
+      "in.txt"
+    ],
+    "env": {
+      "DEMO_LEVEL": "7",
+      "LEVEL": "9"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "LEVEL": 7
+      },
+      "sources": {
+        "level": "env"
+      }
+    }
+  },
+  {
+    "name": "optionEnv: its var is no longer read",
+    "args": [
+      "in.txt"
+    ],
+    "env": {
+      "LEVEL": "9",
+      "QUIET": "true"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "LEVEL": null,
+        "QUIET": false
+      },
+      "sources": {
+        "level": "unset",
+        "quiet": "default"
+      }
+    }
+  },
+  {
+    "name": "optionEnv: an empty name reads none",
+    "args": [
+      "in.txt"
+    ],
+    "env": {
+      "NOTES": "from env"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "NOTES": null
+      },
+      "sources": {
+        "notes": "unset"
+      }
+    }
+  },
+  {
+    "name": "optionEnv: a renamed flag reads boolean words",
+    "args": [
+      "in.txt"
+    ],
+    "env": {
+      "DEMO_QUIET": "yes"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "QUIET": true
+      },
+      "sources": {
+        "quiet": "env"
+      }
+    }
+  },
+  {
+    "name": "optionEnv: the boolean error names the variable read",
+    "args": [
+      "in.txt"
+    ],
+    "env": {
+      "DEMO_QUIET": "maybe"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Environment variable DEMO_QUIET must be a boolean, got 'maybe'"
+      ]
+    }
+  },
+  {
     "name": "cli overrides env",
     "args": [
       "in.txt",

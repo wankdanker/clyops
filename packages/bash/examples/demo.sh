@@ -77,6 +77,9 @@ clyops_opt_array INCLUDE  include  I           "Include directory"     Files    
 clyops_config      config "demo:,shared:,own:"
 clyops_config_strict own:
 clyops_path_search config conf
+clyops_option_env level DEMO_LEVEL
+clyops_option_env quiet DEMO_QUIET
+clyops_option_env notes ""
 clyops_complete host demo_hosts
 clyops_complete rest demo_paged_hosts paged
 clyops_exclusive   endpoint addr

@@ -36,7 +36,7 @@ metadata.
 
 | Field | Meaning |
 | --- | --- |
-| `var` | Variable name. Key in resolved values; also the environment variable consulted for the option. |
+| `var` | Variable name. Key in resolved values; also the environment variable consulted for the option, unless `optionEnv` (1.3) names another or none. |
 | `long` | Long name without `--`. Unique. |
 | `short` | Optional single character without `-`. |
 | `default` | See below. |
@@ -79,6 +79,12 @@ resolves to a list.
   are the program's own, so a key under them must be one of its options
   (section 4). Each must be one of `config`'s prefixes, so `config` comes first.
   Each call replaces the list.
+* `optionEnv(long, NAME)`: the environment variable the option `long` of this
+  level reads (step 7 of section 3, and the config path in section 4) is `NAME`
+  instead of its `var`; an empty `NAME` makes it read none. Array options and
+  the help option read none whatever it says. Calling it again replaces the
+  name. An option that isn't registered at this level is an error: `Unknown
+  option --NAME for optionEnv`.
 * `requireCommand(command, description, installHint)`: an external program
   that must be on `PATH`.
 * `pathSearch(long, dirs)`: fallback directories for bare relative values of a
@@ -119,7 +125,8 @@ resolves to a list.
 Registering an unknown validation rule, a duplicate long/short name, a
 positional argument after a variadic, an unknown effect (`Unknown effect 'E'`),
 a relationship naming an option that isn't registered (`Unknown option --NAME
-in constraint`), a completer for a name that is neither an option nor an argument
+in constraint`) or an `optionEnv` naming one (`Unknown option --NAME for
+optionEnv`), a completer for a name that is neither an option nor an argument
 of the level (`Unknown option or argument 'NAME' for complete`) or for a flag
 (`Flag --NAME takes no value to complete`), mixing commands and positional arguments on one level
 (`Cannot mix commands and positional arguments`), a role name
@@ -241,8 +248,10 @@ Options are looked up in the chain selected so far, the deepest command first.
    first one without a default is an error: `Missing required positional
    argument: NAME`.
 7. Options not set by the command line or config take, in order, the
-   environment variable named `var` (if set and non-empty), then the default.
-   Array options ignore the environment.
+   environment variable the option reads (if set and non-empty), then the
+   default. That variable is named `var`, or what `optionEnv` (1.3) set; an
+   option `optionEnv` gave an empty name, and every array option, ignores the
+   environment.
 8. Path options and arguments are resolved (6).
 9. Values are validated and converted (5): options in registration order, then
    positional arguments. Empty strings are not validated. Each list element is
@@ -263,7 +272,8 @@ Precedence is therefore **command line > config file > environment > default**.
 
 Flags read from config or the environment accept boolean words; any other
 value is an error: `Config value for --name must be a boolean, got 'V'` /
-`Environment variable VAR must be a boolean, got 'V'`.
+`Environment variable NAME must be a boolean, got 'V'`, `NAME` being the
+variable read.
 
 Every implementation also offers a non-exiting `parse` that returns the error
 instead, and accessors:
@@ -524,8 +534,9 @@ line of its own).
 
 `default` is `"false"` for flags and `""` for `optional`. `env` is the
 environment variable the option reads (step 7 of section 3): its
-`variableName`, or `null` for array options and the help option (1.4), which
-read none. Help text doesn't list variables; tools that write documentation
+`variableName` or the name `optionEnv` (1.3) gave it, or `null` for array
+options, the help option (1.4) and options `optionEnv` gave an empty name,
+which read none. Help text doesn't list variables; tools that write documentation
 from the schema, such as `clyops-doc` (section 15), do. A consumer reading the
 output of an older version without `env` treats it as `variableName`, or
 `null` for those two. `type` is

@@ -64,6 +64,7 @@ python3 tools/conformance.py js -k config   # cases whose name contains "config"
 * required command: `sh`, `POSIX shell`, `install dash`
 * root: `$DEMO_ROOT` when set, else the current directory
 * path search: `config` → `conf`
+* option env: `level` → `DEMO_LEVEL`, `quiet` → `DEMO_QUIET`, `notes` → `""` (none)
 * effects: `idempotent`, `network`
 * stdin: `Lines to process`, `text/plain`; stdout: `The resolved values`, `application/json`
 * relationships: `exclusive(endpoint, addr)`, `requires(dest, src)`

@@ -6,7 +6,7 @@ The authoritative text is `spec/SPEC.md`. Section numbers below point into it.
 
 | Field | Meaning |
 | --- | --- |
-| `var` | Key in resolved values **and** the environment variable read for the option |
+| `var` | Key in resolved values **and** the environment variable read for the option, unless `optionEnv(long, NAME)` names another (`""`: none) |
 | `long` | Long name without `--`; unique |
 | `short` | One character without `-`, or empty |
 | `default` | `flag`, `optional`, `""` (required) or a literal default |
@@ -38,7 +38,7 @@ search dirs.
 
 `description`, `epilog`, `name` (default: basename of argv[0]), `root` (base
 for default/env paths), `config(option, prefixes)`, `requireCommand(cmd,
-description, installHint)`, `pathSearch(long, dirs)`, `effects(...)`,
+description, installHint)`, `optionEnv(long, name)`, `pathSearch(long, dirs)`, `effects(...)`,
 `stdin(description, contentType)`, `stdout(description, contentType)`,
 `role(name, in|out, description, contentType, schema)`, relationships and
 commands.

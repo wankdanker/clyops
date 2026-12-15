@@ -608,7 +608,15 @@ module Clyops
 
   # @private
   Option = Struct.new(:var, :long, :short, :kind, :default, :required, :description, :group, :rule, :search_dirs,
-                      :secret, :completer) do
+                      :secret, :completer, :env_name) do
+    # The environment variable the option reads (spec section 3, step 7), or nil for none.
+    def env
+      return nil if kind == "array" || long == "help"
+
+      name = env_name.nil? ? var : env_name
+      name.empty? ? nil : name
+    end
+
     def label
       head = short.empty? ? "    --#{long}" : "-#{short}, --#{long}"
       kind == "flag" ? head : "#{head}=<value>"
@@ -867,6 +875,17 @@ module Clyops
     # @return [Clyops::Cli] this CLI or the new child command.
     def require_command(command, description, install_hint = "")
       @commands << [command, description, install_hint]
+      self
+    end
+
+    # Read the option `long` of this level from the environment variable `name` instead of its
+    # variable name; "" makes it read none (spec section 1.3).
+    # @param long [String] Long option name without --.
+    # @param name [String] The environment variable, or "" for none.
+    # @return [Clyops::Cli] this CLI or the new child command.
+    def set_option_env(long, name)
+      opt = @by_long[long] or raise DefinitionError, "Unknown option --#{long} for optionEnv"
+      opt.env_name = name
       self
     end
 
@@ -1326,7 +1345,7 @@ module Clyops
         end,
         "options" => @options.map do |o|
           { "name" => o.long, "shortName" => o.short, "variableName" => o.var,
-            "env" => o.kind == "array" || o.long == "help" ? nil : o.var, "description" => o.description,
+            "env" => o.env, "description" => o.description,
             "default" => o.kind == "flag" ? "false" : o.default, "group" => o.group, "type" => type_of.(o),
             "isFlag" => o.kind == "flag", "isArray" => o.kind == "array", "required" => o.required,
             "validation" => o.rule, "choices" => o.rule.start_with?("choice:") ? o.rule[7..].split(",", -1) : [],
@@ -1597,8 +1616,8 @@ module Clyops
 
       path = @raw[opt.long]
       source = "cli"
-      if path.nil? && !@env[opt.var].to_s.empty?
-        path = @env[opt.var]
+      if path.nil? && opt.env && !@env[opt.env].to_s.empty?
+        path = @env[opt.env]
         source = "env"
       end
       if path.nil? && !opt.default.empty?
@@ -1696,11 +1715,11 @@ module Clyops
       options.each do |opt|
         next if @sources.key?(opt.long)
 
-        env_value = opt.kind == "array" ? nil : @env[opt.var]
+        env_value = opt.env && @env[opt.env]
         if !env_value.to_s.empty?
           if opt.kind == "flag"
             b = Clyops.bool_word(env_value)
-            raise ParseError, "Environment variable #{opt.var} must be a boolean, got '#{env_value}'" if b.nil?
+            raise ParseError, "Environment variable #{opt.env} must be a boolean, got '#{env_value}'" if b.nil?
 
             env_value = b.to_s
           end

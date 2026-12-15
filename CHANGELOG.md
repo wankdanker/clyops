@@ -7,6 +7,10 @@ section here.
 
 ### Added
 
+- `optionEnv(long, NAME)` in every language (`setOptionEnv`, `set_option_env`, `option_env`,
+  `SetOptionEnv`, `clyops_option_env`): the option reads the environment variable `NAME` instead
+  of its variable name, or none when `NAME` is empty (spec section 1.3). `--help-json-schema`
+  shows the variable read as `env`, `null` for none, and the boolean error for a flag names it.
 - `clyops-config` (apps/config, Rust, spec section 17): `resolve` prints a config file stack's
   effective values with the file and line of each and the include tree, `check` reports unknown
   keys, invalid values and overridden lines against a tool's schema, `set` and `unset` edit one

@@ -558,10 +558,19 @@ public class Cli {
         List<String> searchDirs = List.of();
         boolean secret;
         CompleterDef completer;
+        /** setOptionEnv's name: "" for none, null for var. */
+        String envName;
 
         Option(String var, String lng, String shrt, String kind, String def, boolean required, String description, String group, String rule) {
             this.var = var; this.lng = lng; this.shrt = shrt; this.kind = kind; this.def = def;
             this.required = required; this.description = description; this.group = group; this.rule = rule;
+        }
+
+        /** The environment variable the option reads (spec section 3, step 7), or null for none. */
+        String env() {
+            if (kind.equals("array") || lng.equals("help")) return null;
+            String name = envName == null ? var : envName;
+            return name.isEmpty() ? null : name;
         }
 
         String label() {
@@ -935,6 +944,21 @@ public class Cli {
         return this;
     }
 
+    /**
+     * Read the option {@code lng} of this level from the environment variable {@code name} instead of its
+     * variable name; {@code ""} makes it read none (spec section 1.3).
+     *
+     * @param lng  the option's long name
+     * @param name the environment variable, or {@code ""} for none
+     * @return this CLI
+     */
+    public Cli setOptionEnv(String lng, String name) {
+        Option opt = byLong.get(lng);
+        if (opt == null) throw new IllegalArgumentException("Unknown option --" + lng + " for optionEnv");
+        opt.envName = name;
+        return this;
+    }
+
     /** Fallback directories (colon-separated, relative to the root) for bare relative values of a path option. */
     public Cli setPathSearch(String lng, String dirs) {
         Option opt = byLong.get(lng);
@@ -1267,8 +1291,8 @@ public class Cli {
         if (opt == null) return;
         String path = raw.containsKey(opt.lng) ? raw.get(opt.lng).get(0) : null;
         String source = "cli";
-        if (path == null && !env.getOrDefault(opt.var, "").isEmpty()) {
-            path = env.get(opt.var);
+        if (path == null && opt.env() != null && !env.getOrDefault(opt.env(), "").isEmpty()) {
+            path = env.get(opt.env());
             source = "env";
         }
         if (path == null && !opt.def.isEmpty()) {
@@ -1366,11 +1390,11 @@ public class Cli {
 
         for (Option opt : options) {
             if (sources.containsKey(opt.lng)) continue;
-            String envValue = opt.kind.equals("array") ? null : env.get(opt.var);
+            String envValue = opt.env() == null ? null : env.get(opt.env());
             if (envValue != null && !envValue.isEmpty()) {
                 if (opt.kind.equals("flag")) {
                     Boolean b = boolWord(envValue);
-                    if (b == null) throw new ParseError("Environment variable " + opt.var + " must be a boolean, got '" + envValue + "'");
+                    if (b == null) throw new ParseError("Environment variable " + opt.env() + " must be a boolean, got '" + envValue + "'");
                     envValue = b.toString();
                 }
                 raw.put(opt.lng, new ArrayList<>(List.of(envValue)));
@@ -1696,7 +1720,7 @@ public class Cli {
             m.put("name", o.lng);
             m.put("shortName", o.shrt);
             m.put("variableName", o.var);
-            m.put("env", o.kind.equals("array") || o.lng.equals("help") ? null : o.var);
+            m.put("env", o.env());
             m.put("description", o.description);
             m.put("default", o.kind.equals("flag") ? "false" : o.def);
             m.put("group", o.group);

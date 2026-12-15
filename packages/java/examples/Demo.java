@@ -78,6 +78,9 @@ public class Demo {
         cli.setConfig("config", "demo:,shared:,own:");
         cli.setConfigStrict("own:");
         cli.setPathSearch("config", "conf");
+        cli.setOptionEnv("level", "DEMO_LEVEL");
+        cli.setOptionEnv("quiet", "DEMO_QUIET");
+        cli.setOptionEnv("notes", "");
         cli.complete("host", Demo::hosts);
         cli.complete("rest", true, Demo::pagedHosts);
         cli.exclusive("endpoint", "addr");

@@ -101,6 +101,7 @@ module Clyops
     def set_config: (String option, String prefixes) -> Cli
     def set_config_strict: (String prefixes) -> Cli
     def require_command: (String command, String description, ?String install_hint) -> Cli
+    def set_option_env: (String long, String name) -> Cli
     def set_path_search: (String long, String | Array[String] dirs) -> Cli
     def complete: (String name, _Completer callable, ?paged: bool) -> Cli
                 | (String name, ?paged: bool) { (CompleteRequest request) -> Array[String] } -> Cli

@@ -91,9 +91,14 @@ test('a program: arguments, options, streams, notes, environment, files, exit st
   assert.match(md, /- `-t, --tag=<value>`: [^\n]*\(repeatable[^\n)]*\)/);
   assert.doesNotMatch(md, /environment: TAG|- `TAG`/);
   assert.match(md, /- `PORT`: Sets --port\./);
+  // optionEnv (spec section 1.3): another variable, or none.
+  assert.match(md, /- `--level=<value>`: Level \(accepts: integer; environment: DEMO_LEVEL\)/);
+  assert.match(md, /- `DEMO_QUIET`: Sets --quiet\./);
+  assert.doesNotMatch(md, /environment: NOTES|- `NOTES`/);
   // A schema from before `env` existed gets the same answer from variableName.
+  const byVariable = { ...demo, options: demo.options.map((o) => ({ ...o, env: o.isArray || o.name === 'help' ? null : o.variableName })) };
   const older = { ...demo, options: demo.options.map(({ env, ...o }) => o) };
-  assert.equal(document(older, 'markdown', { date: '2026-10-21' }), md);
+  assert.equal(document(older, 'markdown', { date: '2026-10-21' }), document(byVariable, 'markdown', { date: '2026-10-21' }));
 });
 
 test('files: the declared config file, and none without one', () => {
