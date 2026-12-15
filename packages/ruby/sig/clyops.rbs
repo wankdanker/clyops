@@ -50,6 +50,7 @@ module Clyops
   def self.describe_rule: (String rule) -> String
   def self.validate: (String value, String rule, String name) -> scalar
   def self.normpath: (String base, String value) -> String
+  def self.missing?: (String path) -> bool
   def self.bare_program?: (String value) -> bool
   def self.executable?: (String value, ?Hash[String, String] env) -> bool
   def self.executable_file?: (String path) -> bool
