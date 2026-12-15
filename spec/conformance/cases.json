@@ -2081,7 +2081,7 @@
     }
   },
   {
-    "name": "config optional include skips a directory",
+    "name": "config optional include of a directory is an error",
     "args": [
       "in.txt",
       "-c",
@@ -2094,10 +2094,112 @@
       "main.conf": "@include? local.conf\ndemo:count=4\n"
     },
     "expect": {
+      "exit": 1,
+      "stderr": [
+        "Config file not found: {tmp}/local.conf"
+      ]
+    }
+  },
+  {
+    "name": "config optional include of a broken symlink is an error",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "symlinks": {
+      "local.conf": "gone.conf"
+    },
+    "files": {
+      "main.conf": "@include? local.conf\ndemo:count=4\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Config file not found: {tmp}/local.conf"
+      ]
+    }
+  },
+  {
+    "name": "config optional include in a missing directory is skipped",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include? nodir/deeper/local.conf\ndemo:count=4\n"
+    },
+    "expect": {
       "exit": 0,
       "values": {
         "COUNT": 4
       }
+    }
+  },
+  {
+    "name": "config file not readable",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "unprivileged": true,
+    "files": {
+      "main.conf": "demo:count=4\n"
+    },
+    "modes": {
+      "main.conf": "000"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Config file not readable: {tmp}/main.conf"
+      ]
+    }
+  },
+  {
+    "name": "config include of an unreadable file is an error",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "unprivileged": true,
+    "files": {
+      "main.conf": "@include secret.conf\n",
+      "secret.conf": "demo:count=4\n"
+    },
+    "modes": {
+      "secret.conf": "000"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Config file not readable: {tmp}/secret.conf"
+      ]
+    }
+  },
+  {
+    "name": "config optional include of an unreadable file is an error",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "unprivileged": true,
+    "files": {
+      "main.conf": "@include? secret.conf\n",
+      "secret.conf": "demo:count=4\n"
+    },
+    "modes": {
+      "secret.conf": "000"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Config file not readable: {tmp}/secret.conf"
+      ]
     }
   },
   {

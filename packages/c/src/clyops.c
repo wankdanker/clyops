@@ -1163,7 +1163,7 @@ static int read_config(clyops_t* cli, const char* path, int depth, svec* stack) 
     for (size_t i = 0; i < stack->len; i++)
         if (streq(stack->v[i], path)) { set_error(cli, fmt("Circular config include detected: %s", path)); return 0; }
     FILE* f = fopen(path, "r");
-    if (!f) { set_error(cli, fmt("Config file not found: %s", path)); return 0; }
+    if (!f) { set_error(cli, fmt("Config file not readable: %s", path)); return 0; }
     sv_push(stack, xstrdup(path));
     char* dir = dirname_dup(path);
     char* line = NULL;
@@ -1186,8 +1186,9 @@ static int read_config(clyops_t* cli, const char* path, int depth, svec* stack) 
                 target[tl - 2] = 0;
             }
             char* full = join_norm(dir, target);
+            /* `@include?` skips only a path that doesn't exist at all. */
             struct stat fst;
-            if (!optional || (stat(full, &fst) == 0 && S_ISREG(fst.st_mode))) ok = read_config(cli, full, depth + 1, stack);
+            if (!optional || lstat(full, &fst) == 0 || errno != ENOENT) ok = read_config(cli, full, depth + 1, stack);
             free(full);
             free(target);
             continue;

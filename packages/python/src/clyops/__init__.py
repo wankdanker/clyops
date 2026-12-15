@@ -478,6 +478,17 @@ def validate(value: str, rule: str, name: str) -> Scalar:
     return value
 
 
+def _missing(path: str) -> bool:
+    """Whether nothing at all exists at `path` (a broken symlink exists)."""
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    return False
+
+
 def resolve_path(value: str, base: str, search_dirs: Sequence[str] = ()) -> str:
     """Resolve a path value against `base` (spec section 6)."""
     if not value or value in ("-", "disabled", "optional"):
@@ -1183,8 +1194,11 @@ class Cli:
             raise _ParseError(f"Circular config include detected: {path}")
         stack.add(path)
         directory = os.path.dirname(path)
-        with open(path, encoding="utf-8", newline="") as fh:
-            lines = fh.read().split("\n")
+        try:
+            with open(path, encoding="utf-8", newline="") as fh:
+                lines = fh.read().split("\n")
+        except OSError:
+            raise _ParseError(f"Config file not readable: {path}") from None
         for line in lines:
             line = line[:-1] if line.endswith("\r") else line
             trimmed = line.strip()
@@ -1197,8 +1211,8 @@ class Cli:
                 if quoted:
                     target = quoted.group(2)
                 target = os.path.normpath(os.path.join(directory, target))
-                # `@include?` skips a file that isn't there.
-                if include.group(1) and not os.path.isfile(target):
+                # `@include?` skips only a path that doesn't exist at all.
+                if include.group(1) and _missing(target):
                     continue
                 self._read_config(target, depth + 1, stack)
                 continue

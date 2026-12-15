@@ -1877,7 +1877,7 @@ impl Cli {
             return Err(format!("Circular config include detected: {path}"));
         }
         let dir = dirname(path);
-        let text = std::fs::read_to_string(path).map_err(|_| format!("Config file not found: {path}"))?;
+        let text = std::fs::read_to_string(path).map_err(|_| format!("Config file not readable: {path}"))?;
         let include = re(r"^\s*@include(\?)?\s+(.+)$");
         for line in text.split('\n') {
             let line = line.strip_suffix('\r').unwrap_or(line);
@@ -1893,8 +1893,9 @@ impl Cli {
                     }
                 }
                 let target = join_norm(&dir, target);
-                // `@include?` skips a file that isn't there.
-                if cap.get(1).is_some() && !Path::new(&target).is_file() {
+                // `@include?` skips only a path that doesn't exist at all.
+                let missing = std::fs::symlink_metadata(&target).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+                if cap.get(1).is_some() && missing {
                     continue;
                 }
                 self.read_config(&target, depth + 1, stack)?;

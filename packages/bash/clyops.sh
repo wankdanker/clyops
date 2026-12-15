@@ -797,6 +797,7 @@ _clyops_read_config() { # file depth
     if (( depth > 10 )); then _CLYOPS_ERROR="Config include depth exceeded (10) while processing: $file"; return 1; fi
     [[ -f "$file" ]] || { _CLYOPS_ERROR="Config file not found: $file"; return 1; }
     [[ -v "_CLYOPS_CFG_STACK[$file]" ]] && { _CLYOPS_ERROR="Circular config include detected: $file"; return 1; }
+    [[ -r "$file" ]] || { _CLYOPS_ERROR="Config file not readable: $file"; return 1; }
     _CLYOPS_CFG_STACK[$file]=1
     dir="${file%/*}"; dir="${dir:-/}"
     while IFS= read -r line || [[ -n "$line" ]]; do
@@ -809,8 +810,8 @@ _clyops_read_config() { # file depth
             target="${target%"${target##*[![:space:]]}"}"
             if [[ "$target" =~ ^\"(.*)\"$ || "$target" =~ ^\'(.*)\'$ ]]; then target="${BASH_REMATCH[1]}"; fi
             _clyops_abspath "$target" "$dir"
-            # `@include?` skips a file that isn't there.
-            [[ -n "$optional" && ! -f "$_r" ]] && continue
+            # `@include?` skips only a path that doesn't exist at all.
+            [[ -n "$optional" && ! -e "$_r" && ! -L "$_r" ]] && continue
             _clyops_read_config "$_r" $((depth + 1)) || return 1
             continue
         fi

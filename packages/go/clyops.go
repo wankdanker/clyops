@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1674,7 +1675,7 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 	dir := filepath.Dir(path)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		panic(parseError("Config file not found: " + path))
+		panic(parseError("Config file not readable: " + path))
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSuffix(line, "\r")
@@ -1688,9 +1689,9 @@ func (c *Cli) readConfig(path string, depth int, stack map[string]bool) {
 				target = target[1 : len(target)-1]
 			}
 			target = filepath.Join(dir, target)
-			// `@include?` skips a file that isn't there.
+			// `@include?` skips only a path that doesn't exist at all.
 			if m[1] != "" {
-				if st, err := os.Stat(target); err != nil || !st.Mode().IsRegular() {
+				if _, err := os.Lstat(target); errors.Is(err, fs.ErrNotExist) {
 					continue
 				}
 			}

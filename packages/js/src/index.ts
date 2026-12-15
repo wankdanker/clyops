@@ -292,6 +292,16 @@ function isWritable(p: string, mode = fs.constants.W_OK): boolean {
   try { fs.accessSync(p, mode); return true; } catch { return false; }
 }
 
+/** Whether nothing at all exists at `file` (a broken symlink exists). */
+function isMissing(file: string): boolean {
+  try {
+    fs.lstatSync(file);
+    return false;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+}
+
 function statKind(p: string): 'file' | 'dir' | 'other' | undefined {
   try {
     const st = fs.statSync(p);
@@ -1146,14 +1156,20 @@ export class Cli {
     stack.add(file);
     const dir = path.dirname(file);
 
-    for (const line of fs.readFileSync(file, 'utf8').split('\n').map((l) => l.replace(/\r$/, ''))) {
+    let text: string;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      return `Config file not readable: ${file}`;
+    }
+    for (const line of text.split('\n').map((l) => l.replace(/\r$/, ''))) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith('#')) continue;
       const include = /^\s*@include(\?)?\s+(.+)$/.exec(line);
       if (include) {
         const target = path.resolve(dir, include[2].trim().replace(/^(['"])(.*)\1$/, '$2'));
-        // `@include?` skips a file that isn't there.
-        if (include[1] && statKind(target) !== 'file') continue;
+        // `@include?` skips only a path that doesn't exist at all.
+        if (include[1] && isMissing(target)) continue;
         const err = this.readConfig(target, depth + 1, stack);
         if (err) return err;
         continue;

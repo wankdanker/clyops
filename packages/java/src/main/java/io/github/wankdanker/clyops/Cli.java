@@ -1288,7 +1288,7 @@ public class Cli {
         try {
             text = Files.readString(Paths.get(path), StandardCharsets.UTF_8);
         } catch (IOException e) {
-            throw new ParseError("Config file not found: " + path);
+            throw new ParseError("Config file not readable: " + path);
         }
         for (String line : text.split("\n", -1)) {
             if (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
@@ -1301,8 +1301,8 @@ public class Cli {
                     target = target.substring(1, target.length() - 1);
                 }
                 target = normpath(dir, target);
-                // `@include?` skips a file that isn't there.
-                if (include.group(1) != null && !Files.isRegularFile(Paths.get(target))) continue;
+                // `@include?` skips only a path that doesn't exist at all.
+                if (include.group(1) != null && Files.notExists(Paths.get(target), java.nio.file.LinkOption.NOFOLLOW_LINKS)) continue;
                 readConfig(target, depth + 1, stack);
                 continue;
             }

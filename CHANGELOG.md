@@ -7,9 +7,15 @@ section here.
 
 ### Added
 
-- `@include? PATH` in config files: an optional include that is skipped when the file doesn't
-  exist, in every language (spec section 4). Includes inside it, cycles, the depth limit and
-  invalid values are still errors.
+- `@include? PATH` in config files: an optional include that is skipped when nothing exists at
+  `PATH`, in every language (spec section 4). A directory, a broken symlink or an unreadable file
+  is still an error, as are includes inside it, cycles, the depth limit and invalid values.
+
+### Fixed
+
+- A config file that exists but can't be read is now `Config file not readable: PATH` in every
+  language. Python, JavaScript and Ruby crashed with a stack trace, Rust, Go, C and Java called it
+  not found, and Bash carried on without the file.
 
 ### Changed
 

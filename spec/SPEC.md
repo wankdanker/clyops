@@ -279,11 +279,13 @@ Line-oriented, UTF-8. For each line (trailing `\r` removed):
   directly or indirectly is an error (`Circular config include detected:
   PATH`). Including the same file again elsewhere is not circular: its lines
   apply again at that point.
-* `@include? PATH` is an optional include: the same, except that when no file
-  exists at `PATH` the line is skipped instead of failing. Only a missing file
-  is skipped: the included file is read like any other, so its own `@include`
-  lines are required, and cycles, the depth limit and invalid values are
-  still errors.
+* `@include? PATH` is an optional include: the same, except that when nothing
+  exists at `PATH` (its directory may be missing too) the line is skipped
+  instead of failing. Only a missing path is skipped: a directory, a broken
+  symlink or an unreadable file is still an error, so a file that is there
+  can't be dropped by mistake. The included file is read like any other: its
+  own `@include` lines are required, and cycles, the depth limit and invalid
+  values are still errors.
 * Otherwise, if the line starts with one of the prefixes (first match wins;
   an empty prefix list matches every line), the rest must contain `=`. The key
   is the trimmed text before the first `=` with any leading `--` removed; the
@@ -300,7 +302,9 @@ The config path is the config option's command-line value, else its
 environment variable, else its default. It is skipped when empty or the literal
 `disabled`. It is resolved against the current directory (falling back to the
 option's search dirs, section 6) and the resolved absolute path is stored back
-in the config option. A missing file is an error: `Config file not found: PATH`.
+in the config option. A missing file is an error: `Config file not found: PATH`,
+and so is one that can't be read: `Config file not readable: PATH`. Both apply to
+included files too.
 
 ## 5. Validation rules
 

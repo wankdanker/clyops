@@ -461,6 +461,18 @@ module Clyops
     Pathname.new(base).join(value).cleanpath.to_s
   end
 
+  # Whether nothing at all exists at `path` (a broken symlink exists).
+  # @param path [String] The path value.
+  # @return [Boolean] the documented result.
+  def missing?(path)
+    File.lstat(path)
+    false
+  rescue Errno::ENOENT
+    true
+  rescue SystemCallError
+    false
+  end
+
   # Resolve a path value against `base` (spec section 6).
   # @param value [Object] The value value.
   # @param base [String] The base value.
@@ -1609,7 +1621,12 @@ module Clyops
 
       stack[path] = true
       dir = File.dirname(path)
-      File.read(path, encoding: "UTF-8").split("\n", -1).each do |line|
+      text = begin
+        File.read(path, encoding: "UTF-8")
+      rescue SystemCallError
+        raise ParseError, "Config file not readable: #{path}"
+      end
+      text.split("\n", -1).each do |line|
         line = line.delete_suffix("\r")
         trimmed = line.strip
         next if trimmed.empty? || trimmed.start_with?("#")
@@ -1619,8 +1636,8 @@ module Clyops
           quoted = target.match(/\A(['"])(.*)\1\z/)
           target = quoted[2] if quoted
           target = Clyops.normpath(dir, target)
-          # `@include?` skips a file that isn't there.
-          next if m[1] && !File.file?(target)
+          # `@include?` skips only a path that doesn't exist at all.
+          next if m[1] && Clyops.missing?(target)
 
           read_config(target, depth + 1, stack)
           next

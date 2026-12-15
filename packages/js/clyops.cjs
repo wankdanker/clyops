@@ -343,6 +343,14 @@ function isWritable(p, mode = fs.constants.W_OK) {
     return false;
   }
 }
+function isMissing(file) {
+  try {
+    fs.lstatSync(file);
+    return false;
+  } catch (e) {
+    return e.code === "ENOENT";
+  }
+}
 function statKind(p) {
   try {
     const st = fs.statSync(p);
@@ -1215,13 +1223,19 @@ var Cli = class _Cli {
     if (stack.has(file)) return `Circular config include detected: ${file}`;
     stack.add(file);
     const dir = path.dirname(file);
-    for (const line of fs.readFileSync(file, "utf8").split("\n").map((l) => l.replace(/\r$/, ""))) {
+    let text;
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch {
+      return `Config file not readable: ${file}`;
+    }
+    for (const line of text.split("\n").map((l) => l.replace(/\r$/, ""))) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
       const include = /^\s*@include(\?)?\s+(.+)$/.exec(line);
       if (include) {
         const target = path.resolve(dir, include[2].trim().replace(/^(['"])(.*)\1$/, "$2"));
-        if (include[1] && statKind(target) !== "file") continue;
+        if (include[1] && isMissing(target)) continue;
         const err = this.readConfig(target, depth + 1, stack);
         if (err) return err;
         continue;
