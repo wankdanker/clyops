@@ -39,7 +39,7 @@ or denied tools. Source detection requires a supported import/source statement
 or an explicit <code># clyops-tool</code> / <code>// clyops-tool</code> header marker for wrappers.
 Binary completion markers and nested dispatcher shebangs are also supported.
 Schemas are cached by file stamp; probes have a timeout.</p>
-<p>The <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/apps/dispatch/README.md">dispatcher guide</a> covers definition files,
+<p>The <a href="https://github.com/wankdanker/clyops/blob/18b838ed20f0998b168a2eea6b2fa1a8816b5cda/apps/dispatch/README.md">dispatcher guide</a> covers definition files,
 aliases, completion, caching and filesystem behavior. This application exposes
 a command-line interface, rather than an installed library API.</p>
 <h2 id="batch-runs-clyops-each">Batch runs (clyops-each)</h2>
@@ -51,7 +51,7 @@ runs:</p>
   --map url='{{row.url}}' --map output_dir='build/{{row.creative_id}}' -- mytool render
 mytool --each creatives.csv --auto -- render     # the same from any dispatcher
 </code></pre>
-<p>The <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/apps/each/README.md">clyops-each guide</a> covers templates, mapping, parallel runs, the
+<p>The <a href="https://github.com/wankdanker/clyops/blob/18b838ed20f0998b168a2eea6b2fa1a8816b5cda/apps/each/README.md">clyops-each guide</a> covers templates, mapping, parallel runs, the
 report and resuming.</p>
 <h2 id="config-files-clyops-config">Config files (clyops-config)</h2>
 <p><code>clyops-config</code> reads config files as a program reads them (prefixes, <code>@include</code>, last line wins)
@@ -60,7 +60,7 @@ and edits them without disturbing anything else:</p>
 clyops-config check run.cfg matcher: --tool matcher.sh          # unknown, invalid, overridden
 clyops-config set etc/a.cfg matcher-serve:store-shards=4 --in run.cfg
 </code></pre>
-<p>The <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/apps/config/README.md">clyops-config guide</a> covers the reading modes, the check findings,
+<p>The <a href="https://github.com/wankdanker/clyops/blob/18b838ed20f0998b168a2eea6b2fa1a8816b5cda/apps/config/README.md">clyops-config guide</a> covers the reading modes, the check findings,
 editing and <code>argv</code>. In Bash, <code>clyops_config_resolve</code>, <code>_check</code>, <code>_set</code>, <code>_unset</code> and <code>_argv</code> wrap
 it.</p>
 <h2 id="desktop-runner">Desktop runner</h2>
@@ -70,7 +70,7 @@ explicitly override enabled config/environment values. Templates preserve false
 and zero values and omit secrets. Destructive tools require confirmation. A tool's
 <code>progress</code> role shows as a progress bar, its <code>meta</code> beside the output, and <code>log</code>
 and <code>result</code> lines in it.</p>
-<p>See the <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/apps/runner/README.md">runner guide</a> for installation, usage, templates
+<p>See the <a href="https://github.com/wankdanker/clyops/blob/18b838ed20f0998b168a2eea6b2fa1a8816b5cda/apps/runner/README.md">runner guide</a> for installation, usage, templates
 and frontend/native development. Its internal UI helpers are not a public package API.</p>
 <h2 id="documentation-clyops-doc">Documentation (clyops-doc)</h2>
 <p><code>clyops-doc</code> reads a tool's <code>--help-json-schema</code> and writes a man page, Markdown or HTML, so any
@@ -85,8 +85,8 @@ to actually write them; without it, clyops-doc only lists the files:</p>
 clyops-doc --root ./tools --name mytools --prefix ~/.local --execute       # every tool, and an index page
 </code></pre>
 <p><code>--split</code> gives each command a page of its own, git-style, and <code>--root</code> documents a whole directory
-of tools the way the dispatcher finds them. The <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/apps/doc/README.md">clyops-doc guide</a> covers
-the options and what goes in each section; <a href="https://github.com/wankdanker/clyops/blob/b16aa5078b0d43590299f3b561b52bb2cfdc1636/spec/SPEC.md#15-documentation-clyops-doc">spec section 15</a>
+of tools the way the dispatcher finds them. The <a href="https://github.com/wankdanker/clyops/blob/18b838ed20f0998b168a2eea6b2fa1a8816b5cda/apps/doc/README.md">clyops-doc guide</a> covers
+the options and what goes in each section; <a href="https://github.com/wankdanker/clyops/blob/18b838ed20f0998b168a2eea6b2fa1a8816b5cda/spec/SPEC.md#15-documentation-clyops-doc">spec section 15</a>
 is the contract.</p>
 <h2 id="web-runner">Web runner</h2>
 <p>The static SvelteKit web runner is served by <code>clyops-api</code> at <code>/ui/</code>. It discovers
