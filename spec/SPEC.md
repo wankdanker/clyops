@@ -274,9 +274,11 @@ Line-oriented, UTF-8. For each line (trailing `\r` removed):
 * Blank lines and lines whose first non-space character is `#` are skipped.
 * `@include PATH` (leading whitespace allowed, optional surrounding quotes)
   reads another file in place. Relative paths are relative to the including
-  file. Maximum depth 10 (`Config include depth exceeded (10) while processing:
-  PATH`); a file including itself directly or indirectly is an error
-  (`Circular config include detected: PATH`).
+  file. Includes nest at most 10 levels below the config file (`Config
+  include depth exceeded (10) while processing: PATH`); a file including itself
+  directly or indirectly is an error (`Circular config include detected:
+  PATH`). Including the same file again elsewhere is not circular: its lines
+  apply again at that point.
 * Otherwise, if the line starts with one of the prefixes (first match wins;
   an empty prefix list matches every line), the rest must contain `=`. The key
   is the trimmed text before the first `=` with any leading `--` removed; the

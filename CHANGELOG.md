@@ -5,6 +5,13 @@ section here.
 
 ## [Unreleased]
 
+### Changed
+
+- Conformance cases now cover config `@include` (spec section 4): override order across nested
+  and sibling includes, flags and arrays, prefixes, include syntax, precedence against the command
+  line and environment, cycles, the depth limit and nested relative paths. The spec now says that
+  including the same file twice is allowed and how include depth is counted.
+
 ## [0.14.0] - 2026-12-08
 
 Batch runs with `clyops-each` (and `clyops-dispatch --each`) run any tool once per record of a

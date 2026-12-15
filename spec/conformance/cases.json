@@ -1692,6 +1692,329 @@
     }
   },
   {
+    "name": "config nested include override order",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "demo:count=2\n@include a/one.conf\ndemo:host=main.example.com\n",
+      "a/one.conf": "demo:count=4\n@include two/two.conf\ndemo:port=9001\n",
+      "a/two/two.conf": "demo:count=6\ndemo:port=9000\ndemo:host=deep.example.com\ndemo:color=never\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "COUNT": 6,
+        "PORT": 9001,
+        "HOST": "main.example.com",
+        "COLOR": "never"
+      },
+      "sources": {
+        "count": "config",
+        "port": "config",
+        "host": "config",
+        "color": "config"
+      }
+    }
+  },
+  {
+    "name": "config later include overrides earlier include",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include a.conf\n@include b.conf\n",
+      "a.conf": "demo:count=4\ndemo:host=a.example.com\n",
+      "b.conf": "demo:count=5\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "COUNT": 5,
+        "HOST": "a.example.com"
+      }
+    }
+  },
+  {
+    "name": "config same file included twice is not circular",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include base.conf\ndemo:count=8\n@include base.conf\n",
+      "base.conf": "demo:count=2\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "COUNT": 2
+      },
+      "sources": {
+        "count": "config"
+      }
+    }
+  },
+  {
+    "name": "config include overrides flags and arrays",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include base.conf\ndemo:verbose=false\ndemo:tag=main\n",
+      "base.conf": "demo:verbose=true\ndemo:quiet=yes\ndemo:tag=base\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "VERBOSE": false,
+        "QUIET": true,
+        "TAG": [
+          "main"
+        ]
+      },
+      "sources": {
+        "verbose": "config",
+        "quiet": "config",
+        "tag": "config"
+      }
+    }
+  },
+  {
+    "name": "config included file uses the prefixes",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include base.conf\n",
+      "base.conf": "other:count=9\nshared:host=shared.example.com\ndemo:port=9003\ncount=7\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "COUNT": 3,
+        "HOST": "shared.example.com",
+        "PORT": 9003
+      },
+      "sources": {
+        "count": "default",
+        "host": "config",
+        "port": "config"
+      }
+    }
+  },
+  {
+    "name": "config include syntax",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "# @include ignored.conf\n  @include 'inc/one.conf'\r\n\t@include \"inc/two.conf\"\n@include inc/three.conf\n",
+      "inc/one.conf": "demo:count=4\n",
+      "inc/two.conf": "demo:port=9002\n",
+      "inc/three.conf": "demo:host=three.example.com\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "COUNT": 4,
+        "PORT": 9002,
+        "HOST": "three.example.com"
+      }
+    }
+  },
+  {
+    "name": "cli overrides included config",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf",
+      "--count",
+      "9"
+    ],
+    "files": {
+      "main.conf": "@include base.conf\n",
+      "base.conf": "demo:count=4\ndemo:port=9000\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "COUNT": 9,
+        "PORT": 9000
+      },
+      "sources": {
+        "count": "cli",
+        "port": "config"
+      }
+    }
+  },
+  {
+    "name": "included config overrides env",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "env": {
+      "PORT": "1234",
+      "HOST": "env.example.com"
+    },
+    "files": {
+      "main.conf": "@include base.conf\n",
+      "base.conf": "demo:port=9000\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "PORT": 9000,
+        "HOST": "env.example.com"
+      },
+      "sources": {
+        "port": "config",
+        "host": "env"
+      }
+    }
+  },
+  {
+    "name": "included config value is validated",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include base.conf\n",
+      "base.conf": "demo:count=50\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "--count must be <= 10, got 50"
+      ]
+    }
+  },
+  {
+    "name": "config include of include is relative to its file",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include inc/base.conf\n",
+      "inc/base.conf": "@include nope.conf\n",
+      "nope.conf": "demo:count=4\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Config file not found: {tmp}/inc/nope.conf"
+      ]
+    }
+  },
+  {
+    "name": "config indirect circular include",
+    "args": [
+      "in.txt",
+      "-c",
+      "a.conf"
+    ],
+    "files": {
+      "a.conf": "demo:count=4\n@include b.conf\n",
+      "b.conf": "@include sub/c.conf\n",
+      "sub/c.conf": "@include ../a.conf\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Circular config include detected: {tmp}/a.conf"
+      ]
+    }
+  },
+  {
+    "name": "config self include",
+    "args": [
+      "in.txt",
+      "-c",
+      "a.conf"
+    ],
+    "files": {
+      "a.conf": "demo:count=4\n@include a.conf\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Circular config include detected: {tmp}/a.conf"
+      ]
+    }
+  },
+  {
+    "name": "config include depth 10 is allowed",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include c1.conf\n",
+      "c1.conf": "@include c2.conf\n",
+      "c2.conf": "@include c3.conf\n",
+      "c3.conf": "@include c4.conf\n",
+      "c4.conf": "@include c5.conf\n",
+      "c5.conf": "@include c6.conf\n",
+      "c6.conf": "@include c7.conf\n",
+      "c7.conf": "@include c8.conf\n",
+      "c8.conf": "@include c9.conf\n",
+      "c9.conf": "@include c10.conf\n",
+      "c10.conf": "demo:count=7\n"
+    },
+    "expect": {
+      "exit": 0,
+      "values": {
+        "COUNT": 7
+      }
+    }
+  },
+  {
+    "name": "config include depth 11 is an error",
+    "args": [
+      "in.txt",
+      "-c",
+      "main.conf"
+    ],
+    "files": {
+      "main.conf": "@include c1.conf\n",
+      "c1.conf": "@include c2.conf\n",
+      "c2.conf": "@include c3.conf\n",
+      "c3.conf": "@include c4.conf\n",
+      "c4.conf": "@include c5.conf\n",
+      "c5.conf": "@include c6.conf\n",
+      "c6.conf": "@include c7.conf\n",
+      "c7.conf": "@include c8.conf\n",
+      "c8.conf": "@include c9.conf\n",
+      "c9.conf": "@include c10.conf\n",
+      "c10.conf": "@include c11.conf\n",
+      "c11.conf": "demo:count=7\n"
+    },
+    "expect": {
+      "exit": 1,
+      "stderr": [
+        "Config include depth exceeded (10) while processing: {tmp}/c11.conf"
+      ]
+    }
+  },
+  {
     "name": "config crlf line endings",
     "args": [
       "in.txt",
