@@ -55,7 +55,7 @@ try {
   run(['rustc', '--edition=2021', path.join(sourceDir, 'plan.rs'), '--extern', `clyops=${rust.clyops}`, ...rust.dirs.flatMap((d) => ['-L', `dependency=${d}`]), '-o', path.join(scratch, 'plan-rust')]);
   buildSync({ entryPoints: [path.join(sourceDir, 'plan.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: path.join(scratch, 'plan.cjs'), alias: { clyops: path.join(root, 'packages/js/dist/esm/index.js') } });
   const variants = [
-    { id: 'python', name: 'Python', file: 'plan.py', command: ['python3', path.join(sourceDir, 'plan.py')], display: 'python scripts/plan.py', install: 'python -m pip install "https://github.com/wankdanker/clyops/releases/download/v0.14.0/clyops-0.14.0-py3-none-any.whl"' },
+    { id: 'python', name: 'Python', file: 'plan.py', command: ['python3', path.join(sourceDir, 'plan.py')], display: 'python scripts/plan.py', install: 'python -m pip install "https://github.com/wankdanker/clyops/releases/download/v0.15.0/clyops-0.15.0-py3-none-any.whl"' },
     { id: 'bash', name: 'Bash', file: 'plan.sh', command: ['bash', path.join(sourceDir, 'plan.sh')], display: 'bash scripts/plan.sh', install: 'curl -fsSL https://raw.githubusercontent.com/wankdanker/clyops/main/packages/bash/clyops.sh -o clyops.sh' },
     { id: 'typescript', name: 'TypeScript', file: 'plan.ts', command: ['node', path.join(scratch, 'plan.cjs')], display: 'pnpm exec tsx scripts/plan.ts', install: 'pnpm add clyops clyops-api clyops-mcp\npnpm add -D tsx' },
     { id: 'rust', name: 'Rust', file: 'plan.rs', command: [path.join(scratch, 'plan-rust')], display: './scripts/plan', install: 'cargo add clyops' },

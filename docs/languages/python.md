@@ -7,10 +7,10 @@ Requires **Python 3.9+**. [Complete API reference](/reference/python/clyops.html
 
 ## Install and run
 
-Install the published 0.14.0 wheel from GitHub Releases. This release is not on PyPI.
+Install the published 0.15.0 wheel from GitHub Releases. This release is not on PyPI.
 
 ```sh
-python -m pip install "https://github.com/wankdanker/clyops/releases/download/v0.14.0/clyops-0.14.0-py3-none-any.whl"
+python -m pip install "https://github.com/wankdanker/clyops/releases/download/v0.15.0/clyops-0.15.0-py3-none-any.whl"
 ```
 
 Save the following as `quickstart.py`:
