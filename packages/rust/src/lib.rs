@@ -365,6 +365,13 @@ const FIXED_RULES: &[&str] = &[
     "dir:writable",
 ];
 
+/// Whether `rule` is a validation rule this library knows (spec section 5); the
+/// empty rule counts as known. Tools reading other programs' schemas use it to
+/// treat a rule they can't check as no rule.
+pub fn is_known_rule(rule: &str) -> bool {
+    known_rule(rule)
+}
+
 fn known_rule(rule: &str) -> bool {
     rule.is_empty()
         || FIXED_RULES.contains(&rule)

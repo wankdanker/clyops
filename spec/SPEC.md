@@ -1289,8 +1289,8 @@ clyops-config argv    FILE PREFIX... (--schema FILE | --tool PROGRAM) [--env]
 `--tool PROGRAM` runs `PROGRAM --help-json-schema`. Only the schema's top level
 is used: its `options`, and `config` when it has one. A validation rule the
 library doesn't know is treated as no rule. Errors go to stderr; the exit
-status is 0 on success, 1 for a failed check or a value refused, and 2 for a
-usage error.
+status is 0 on success and 1 for any error: a usage error, a file that can't be
+read, a failed check or a value refused.
 
 **Reading.** Files are read as section 4 reads them: includes in place,
 `@include?` skipped when nothing is at its path, the same errors. A line's
@@ -1309,7 +1309,7 @@ leading `--`; the value is the trimmed rest. The last line for a key wins.
 
 **resolve** prints the effective values. Text output is one `KEY=VALUE` line
 per key, sorted by key; in grouped mode the key is written with its prefix
-(`matcher:x=1`). Values can't hold a newline, so each line is one value. With
+(`matcher:x=1`), sorted by prefix and then key. Values can't hold a newline, so each line is one value. With
 `--json`:
 
 ```json
