@@ -5,6 +5,14 @@ section here.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
+`clyops-config` resolves, checks and edits config files without running the programs that read
+them, and Bash scripts get it as `clyops_config_*`. Config files gain optional includes
+(`@include?`) and opt-in strict prefixes, and `optionEnv` sets which environment variable an
+option reads, or none. A config file that exists but can't be read is now an error in every
+language.
+
 ### Added
 
 - `optionEnv(long, NAME)` in every language (`setOptionEnv`, `set_option_env`, `option_env`,
