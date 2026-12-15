@@ -1124,9 +1124,13 @@ async function loadTools(root, opts = {}) {
 }
 async function watchTools(root, opts = {}) {
   const load = () => loadTools(root, { name: opts.name, filter: opts.filter, onError: opts.onError, concurrency: opts.concurrency, timeoutMs: opts.timeoutMs, schemas: opts.schemas });
-  let loaded = await load();
   let timer;
-  let running = Promise.resolve();
+  let loaded;
+  const first = load().then((l) => {
+    loaded = l;
+  });
+  let running = first.catch(() => {
+  });
   const reload = () => {
     running = running.then(async () => {
       try {
@@ -1139,10 +1143,17 @@ async function watchTools(root, opts = {}) {
       }
     });
   };
-  const watcher = (0, import_node_fs4.watch)(loaded.tree.dir, { recursive: true }, () => {
+  const watcher = (0, import_node_fs4.watch)(discover(root, { name: opts.name }).dir, { recursive: true }, () => {
     clearTimeout(timer);
     timer = setTimeout(reload, opts.debounceMs ?? 250);
   });
+  try {
+    await first;
+  } catch (err) {
+    clearTimeout(timer);
+    watcher.close();
+    throw err;
+  }
   return {
     current: () => loaded,
     close: () => {

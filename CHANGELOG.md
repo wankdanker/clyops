@@ -36,6 +36,9 @@ language.
 
 ### Fixed
 
+- `watchTools` (clyops-tools, so the API and MCP servers' tool reloading) starts watching
+  before its first load, so a tool added or changed while it loads, or right after it returns
+  on macOS, is no longer missed.
 - A config file that exists but can't be read is now `Config file not readable: PATH` in every
   language. Python, JavaScript and Ruby crashed with a stack trace, Rust, Go, C and Java called it
   not found, and Bash carried on without the file.
