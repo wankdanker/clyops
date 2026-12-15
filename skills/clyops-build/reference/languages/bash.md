@@ -48,6 +48,21 @@ long`, `clyops_values_json`. Non-exiting: `if clyops_parse "$@"; then …`
 (failure sets `$_CLYOPS_HELP` or `$_CLYOPS_ERROR`). Call it in an `if` under
 `set -e`.
 
+## Config files tool
+
+`clyops_config_resolve`, `clyops_config_check`, `clyops_config_set` and
+`clyops_config_unset` run the `clyops-config` binary (spec section 17) with
+their arguments: `$CLYOPS_CONFIG_BIN`, or `clyops-config` on `PATH`.
+`clyops_config_argv WORDS ENV FILE PREFIX... --tool PROGRAM` fills two arrays,
+so a program that takes its options on the command line can run from config:
+
+```bash
+clyops_config_argv words env /etc/run.cfg mq-archive: --tool mq_archive
+env "${env[@]}" mq_archive "${words[@]}"
+```
+
+`env` holds `NAME=VALUE` for secret options, which never go into `words`.
+
 ## Logging
 
 `info`, `warn`, `error`, `success` take a message; `die CODE MESSAGE` logs and

@@ -68,7 +68,7 @@ pub fn cli() -> Cli {
 type Fail = String;
 
 /// Run `clyops-config` with `args` (excluding the program name); returns the
-/// exit status.
+/// exit status, or exits with status 1 after printing an error.
 pub fn main(args: &[String]) -> i32 {
     let mut cli = cli();
     let values = cli.run_with(args);
@@ -97,10 +97,8 @@ pub fn main(args: &[String]) -> i32 {
     let _ = out.flush();
     match result {
         Ok(status) => status,
-        Err(e) => {
-            clyops::error(&e);
-            1
-        }
+        // Errors print even under CLYOPS_SILENT, as the library's own usage errors do.
+        Err(e) => clyops::die(1, &e),
     }
 }
 

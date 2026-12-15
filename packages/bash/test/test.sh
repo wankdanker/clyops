@@ -194,5 +194,46 @@ check "complete: --complete-values errors" "No completer for 'nope'|Completer fo
     run 'f() { return 1; }; clyops_opt NAME name "" optional "Name"; clyops_complete name f; clyops_run --complete-values name "" 5 0' | sed 's/.*\] //'
     run 'clyops_opt NAME name "" optional "Name"; clyops_run --complete-values name "" 0 0' | sed 's/.*\] //'; } | paste -sd'|' -)"
 
+# The clyops_config_* wrappers, against a stub tool and (when built) the real one.
+stub="$(mktemp -d)"
+trap 'rm -rf "$stub"' EXIT
+cat > "$stub/tool" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+    "argv f p: --tool t") [[ "${CLYOPS_SILENT:-}" == true ]] || printf 'note\n' >&2; printf '%s\0' --name 'a b' $'two\nlines' ;;
+    "argv f p: --tool t --env") printf '%s\0' TOKEN=s3 ;;
+    "argv bad p: --tool t") echo "boom" >&2; exit 1 ;;
+    *) echo "called: $*" ;;
+esac
+STUB
+chmod +x "$stub/tool"
+
+check "config: argv fills the words and env arrays" "3|--name|a b|two/lines|TOKEN=s3" "$(CLYOPS_CONFIG_BIN="$stub/tool" run '
+    clyops_config_argv W E f p: --tool t
+    w2="${W[2]}"
+    echo "${#W[@]}|${W[0]}|${W[1]}|${w2//$'"'"'\n'"'"'//}|${E[*]}"')"
+
+check "config: argv failure returns 1 and empties the arrays" "rc=1 0 0" "$(CLYOPS_CONFIG_BIN="$stub/tool" run '
+    W=(x); E=(y); rc=0
+    clyops_config_argv W E bad p: --tool t 2>/dev/null || rc=$?
+    echo "rc=$rc ${#W[@]} ${#E[@]}"')"
+
+check "config: the other wrappers pass their arguments through" "called: set f a:x=1|called: resolve f a: --json" "$(CLYOPS_CONFIG_BIN="$stub/tool" run '
+    clyops_config_set f a:x=1; clyops_config_resolve f a: --json' | paste -sd'|' -)"
+
+check "config: a missing tool is an error" "rc=1 clyops-config not found: install it or set CLYOPS_CONFIG_BIN" "$(CLYOPS_CONFIG_BIN="$stub/none" run '
+    rc=0; clyops_config_resolve f || rc=$?; echo "rc=$rc"' | sed 's/.*\] //' | tac | paste -sd' ' -)"
+
+real="$here/../../../apps/config/target/debug/clyops-config"
+if [[ -x "$real" ]]; then
+    printf 'a:x=1\n@include? missing.cfg\na:secret=hunter2\na:x=two words\n' > "$stub/run.cfg"
+    printf '{"name":"p","options":[{"name":"x","type":"string"},{"name":"secret","type":"string","secret":true,"env":"P_SECRET"}]}' > "$stub/schema.json"
+    check "config: argv with the real clyops-config" "--x|two words|P_SECRET=hunter2" "$(CLYOPS_CONFIG_BIN="$real" run '
+        clyops_config_argv W E "$1" a: --schema "$2"
+        echo "${W[0]}|${W[1]}|${E[*]}"' "$stub/run.cfg" "$stub/schema.json")"
+else
+    echo "skip - clyops-config is not built (apps/config)"
+fi
+
 if (( failures )); then echo "$failures failed"; exit 1; fi
 echo "all passed"

@@ -339,6 +339,14 @@ subcommand can come from the record too. `--map` and `--auto` pass fields to the
 through its schema. Every record is checked before any runs, and a JSON-lines report makes
 `--resume` rerun only what failed or changed.
 
+## clyops-config
+
+[apps/config](apps/config) reads and edits config files without running the programs behind them:
+`clyops-config resolve run.cfg matcher: --json` prints each effective value with the file and line
+it came from, `check` reports unknown keys, invalid values and overridden lines against a tool's
+schema, `set` and `unset` change one line atomically, and `argv` turns a config into a command line.
+The Bash library wraps it as `clyops_config_*`.
+
 ## clyops-doc
 
 [apps/doc](apps/doc) turns any tool's `--help-json-schema` into documentation:
@@ -399,6 +407,7 @@ apps/
   doc/                    clyops-doc: man pages, Markdown and HTML from --help-json-schema (npm: clyops-doc)
   dispatch/               clyops-dispatch: a directory of tools as one command with subcommands
   each/                   clyops-each: run a tool once per record of a CSV, TSV, JSON or JSONL file
+  config/                 clyops-config: resolve, check and edit config files
   web/                    static SvelteKit REST API runner, packaged with clyops-api
   runner/                 desktop UI for clyops tools (Tauri + React)
 tools/

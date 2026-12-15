@@ -1157,6 +1157,68 @@ clyops_is_set() { [[ "${_CLYOPS_SRC[${1#--}]:-}" == cli ]]; }
 clyops_is_explicitly_set() { case "${_CLYOPS_SRC[${1#--}]:-}" in cli|config|env) return 0 ;; esac; return 1; }
 
 # ---------------------------------------------------------------------------
+# Config files tool (spec section 17): thin wrappers over the clyops-config
+# binary, found as $CLYOPS_CONFIG_BIN or clyops-config on PATH.
+# ---------------------------------------------------------------------------
+
+_clyops_config_tool() {
+    local bin="${CLYOPS_CONFIG_BIN:-clyops-config}"
+    if ! command -v "$bin" >/dev/null 2>&1; then
+        _clyops_log error "clyops-config not found: install it or set CLYOPS_CONFIG_BIN" force
+        return 1
+    fi
+    "$bin" "$@"
+}
+
+# Usage: clyops_config_resolve FILE [PREFIX...] [--schema FILE | --tool PROGRAM] [--json]
+# Print the effective values of a config file stack.
+clyops_config_resolve() { _clyops_config_tool resolve "$@"; }
+# Usage: clyops_config_check FILE PREFIX... (--schema FILE | --tool PROGRAM) [--strict PREFIX]... [--json]
+# Report unknown keys, invalid values and overridden lines; returns 1 on an error finding.
+clyops_config_check() { _clyops_config_tool check "$@"; }
+# Usage: clyops_config_set FILE PREFIX:KEY=VALUE [--in TOP]
+# Make FILE hold the line, replacing the last one for that prefix and key or appending it.
+clyops_config_set() { _clyops_config_tool set "$@"; }
+# Usage: clyops_config_unset FILE PREFIX:KEY [--in TOP]
+# Remove every line for the prefix and key from FILE.
+clyops_config_unset() { _clyops_config_tool unset "$@"; }
+
+# Usage: clyops_config_argv WORDS ENV FILE PREFIX... (--schema FILE | --tool PROGRAM)
+# Fill the arrays named WORDS with the program's command-line words from its
+# config and ENV with NAME=VALUE entries for its secret options, so that
+#   env "${ENV[@]}" program "${WORDS[@]}"
+# runs it as its config says. Returns 1, leaving both arrays empty, on an error.
+clyops_config_argv() {
+    if (( $# < 3 )); then
+        _clyops_log error "Usage: clyops_config_argv WORDS ENV FILE PREFIX... (--schema FILE | --tool PROGRAM)" force
+        return 1
+    fi
+    local -n _clyops_cfg_words="$1" _clyops_cfg_env="$2"
+    shift 2
+    _clyops_cfg_words=()
+    _clyops_cfg_env=()
+    local _c_mode _c_item _c_last
+    local -a _c_got
+    for _c_mode in words env; do
+        _c_got=()
+        # The tool's exit status follows its output as one more NUL-terminated item.
+        while IFS= read -r -d '' _c_item; do _c_got+=("$_c_item"); done < <(
+            if [[ "$_c_mode" == env ]]; then _clyops_config_tool argv "$@" --env
+            else CLYOPS_SILENT=true _clyops_config_tool argv "$@"; fi
+            printf '%s\0' "$?")
+        _c_last=$(( ${#_c_got[@]} - 1 ))
+        if (( _c_last < 0 )) || [[ "${_c_got[_c_last]}" != 0 ]]; then
+            _clyops_cfg_words=()
+            _clyops_cfg_env=()
+            return 1
+        fi
+        unset "_c_got[$_c_last]"
+        if [[ "$_c_mode" == env ]]; then _clyops_cfg_env=(${_c_got[@]+"${_c_got[@]}"})
+        else _clyops_cfg_words=(${_c_got[@]+"${_c_got[@]}"}); fi
+    done
+}
+
+# ---------------------------------------------------------------------------
 # Output
 # ---------------------------------------------------------------------------
 

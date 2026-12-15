@@ -7,6 +7,12 @@ section here.
 
 ### Added
 
+- `clyops-config` (apps/config, Rust, spec section 17): `resolve` prints a config file stack's
+  effective values with the file and line of each and the include tree, `check` reports unknown
+  keys, invalid values and overridden lines against a tool's schema, `set` and `unset` edit one
+  line atomically (keeping mode and owner), and `argv` writes a program's command line from its
+  config, with secrets as environment entries. It ships in the clyops-dispatch archive. The Bash
+  library wraps it as `clyops_config_resolve`, `_check`, `_set`, `_unset` and `_argv`.
 - Strict config prefixes, opt-in, in every language: `configStrict(prefixes)` (spelled per
   language, after `config`) marks prefixes that are the program's own, so an unknown key under them
   is an error naming the file and line, anywhere in the include chain (spec section 4).
