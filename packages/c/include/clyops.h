@@ -18,7 +18,7 @@
 #define CLYOPS_H
 
 /** Library release version. */
-#define CLYOPS_VERSION "0.15.0"
+#define CLYOPS_VERSION "0.15.1"
 
 #include <stddef.h>
 

@@ -5,6 +5,11 @@ section here.
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-28
+
+Maintenance release. No functional or API changes in any package; the first release
+published to crates.io through GitHub Actions trusted publishing (OIDC).
+
 ## [0.15.0] - 2026-12-15
 
 `clyops-config` resolves, checks and edits config files without running the programs that read
